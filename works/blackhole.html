@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>黑洞 · Schwarzschild</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; }
+  body { font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; color:#f4ecdf; }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+  #gl.dragging { cursor:grabbing; }
+
+  .fade-in { animation: fadeIn 2.2s ease .3s both; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+
+  #title { position:fixed; top:34px; left:40px; pointer-events:none; user-select:none; z-index:5; }
+  #title h1 { font-size:46px; font-weight:200; letter-spacing:.42em; text-indent:.42em;
+    color:#fff6e8; text-shadow:0 0 24px rgba(255,170,90,.35), 0 2px 18px rgba(0,0,0,.8); }
+  #title .sub { margin-top:10px; font-size:11px; letter-spacing:.34em; color:rgba(255,225,190,.55);
+    font-weight:300; text-transform:uppercase; }
+  #title .line { margin-top:14px; width:180px; height:1px;
+    background:linear-gradient(90deg, rgba(255,190,120,.7), transparent); }
+
+  #hud { position:fixed; left:40px; bottom:32px; font-size:10.5px; line-height:1.9;
+    letter-spacing:.18em; color:rgba(255,235,210,.38); pointer-events:none; user-select:none; z-index:5; }
+  #hud b { color:rgba(255,205,150,.85); font-weight:500; }
+
+  #hint { position:fixed; bottom:30px; left:50%; transform:translateX(-50%); font-size:11px;
+    letter-spacing:.3em; color:rgba(255,240,220,.4); pointer-events:none; user-select:none; z-index:5;
+    animation: fadeIn 1.5s ease 1s both, pulse 3s ease 2.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:.85} }
+
+  #panel { position:fixed; top:30px; right:30px; width:238px; z-index:10;
+    background:rgba(10,8,6,.52); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,200,140,.14); border-radius:10px; padding:16px 18px 14px;
+    box-shadow:0 8px 40px rgba(0,0,0,.5); transition:transform .35s ease, opacity .35s ease; }
+  #panel.hidden { transform:translateX(262px); opacity:0; pointer-events:none; }
+  #panel .phead { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  #panel .phead span { font-size:10px; letter-spacing:.28em; color:rgba(255,220,180,.6); }
+  #panel .phead button { background:none; border:1px solid rgba(255,200,140,.25); color:rgba(255,220,180,.7);
+    font-size:9px; letter-spacing:.14em; padding:3px 9px; border-radius:4px; cursor:pointer; transition:.2s; }
+  #panel .phead button:hover { background:rgba(255,190,120,.12); }
+  .ctrl { margin-bottom:11px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:10px; letter-spacing:.14em;
+    color:rgba(255,240,220,.6); margin-bottom:4px; }
+  .ctrl label b { color:#ffc884; font-weight:500; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; height:16px; appearance:none; -webkit-appearance:none; background:transparent; cursor:pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height:2px; background:rgba(255,210,160,.22); border-radius:1px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:11px; height:11px; margin-top:-4.5px;
+    border-radius:50%; background:#ffcf96; box-shadow:0 0 8px rgba(255,180,100,.8); }
+  input[type=range]::-moz-range-track { height:2px; background:rgba(255,210,160,.22); border-radius:1px; }
+  input[type=range]::-moz-range-thumb { width:11px; height:11px; border:none; border-radius:50%;
+    background:#ffcf96; box-shadow:0 0 8px rgba(255,180,100,.8); }
+  .row { display:flex; gap:8px; margin-top:12px; }
+  .row button { flex:1; background:rgba(255,190,120,.07); border:1px solid rgba(255,200,140,.18);
+    color:rgba(255,235,210,.75); font-size:10px; letter-spacing:.16em; padding:7px 0; border-radius:5px;
+    cursor:pointer; transition:.2s; font-family:inherit; }
+  .row button:hover { background:rgba(255,190,120,.16); color:#fff; }
+  .row button.on { background:rgba(255,170,90,.22); border-color:rgba(255,190,120,.5); color:#ffe9cf; }
+  #fps { position:fixed; bottom:12px; right:14px; font-size:9.5px; letter-spacing:.12em;
+    color:rgba(255,255,255,.22); font-variant-numeric:tabular-nums; z-index:5; pointer-events:none; }
+  #panelBtn { position:fixed; top:30px; right:30px; z-index:9; width:34px; height:34px;
+    background:rgba(10,8,6,.5); backdrop-filter:blur(10px); border:1px solid rgba(255,200,140,.16);
+    border-radius:8px; color:rgba(255,220,180,.7); font-size:15px; cursor:pointer; display:none; }
+  #err { position:fixed; inset:auto 20px 20px 20px; max-height:38vh; overflow:auto; z-index:99;
+    background:rgba(60,8,8,.9); color:#ffd9d9; font:12px/1.6 Consolas,monospace; padding:12px 16px;
+    border-radius:8px; white-space:pre-wrap; display:none; }
+  @media (max-width:760px){
+    #title h1{ font-size:32px; } #title{ top:22px; left:22px; }
+    #panel{ top:auto; bottom:64px; right:14px; width:200px; }
+    #hud,#hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="title" class="fade-in">
+  <h1>黑 洞</h1>
+  <div class="sub">SCHWARZSCHILD GEODESIC RAYTRACER</div>
+  <div class="line"></div>
+</div>
+
+<div id="hud" class="fade-in">
+  <div><b>模型</b>&nbsp;&nbsp;史瓦西度规 · 零测地线数值积分</div>
+  <div><b>视界</b>&nbsp;&nbsp;r<sub>s</sub> = 2GM/c² &nbsp;·&nbsp; 光子球 r = 1.5 r<sub>s</sub></div>
+  <div><b>效应</b>&nbsp;&nbsp;引力透镜 / 多普勒增亮 / 引力红移</div>
+</div>
+
+<div id="hint">拖 拽 旋 转 &nbsp;·&nbsp; 滚 轮 缩 放</div>
+
+<div id="panel" class="fade-in">
+  <div class="phead"><span>观 测 参 数</span><button id="hideBtn">收起</button></div>
+  <div class="ctrl"><label>吸积盘亮度 <b id="vDisk">1.00</b></label>
+    <input type="range" id="sDisk" min="0.1" max="3" step="0.01" value="1"></div>
+  <div class="ctrl"><label>引力透镜强度 <b id="vLens">1.00</b></label>
+    <input type="range" id="sLens" min="0" max="1.6" step="0.01" value="1"></div>
+  <div class="ctrl"><label>曝光 <b id="vExp">1.00</b></label>
+    <input type="range" id="sExp" min="0.3" max="2.6" step="0.01" value="1"></div>
+  <div class="ctrl"><label>时间流速 <b id="vSpd">1.00</b></label>
+    <input type="range" id="sSpeed" min="0" max="3" step="0.01" value="1"></div>
+  <div class="ctrl"><label>泛光辉度 <b id="vBloom">0.55</b></label>
+    <input type="range" id="sBloom" min="0" max="1.5" step="0.01" value="0.55"></div>
+  <div class="row">
+    <button id="orbitBtn" class="on">自动环绕</button>
+    <button id="resetBtn">重置视角</button>
+  </div>
+</div>
+<button id="panelBtn" title="展开面板">☰</button>
+<div id="fps"></div>
+<div id="err"></div>
+
+<script>
+'use strict';
+(function(){
+const $ = id => document.getElementById(id);
+function fail(msg){ const e=$('err'); e.style.display='block'; e.textContent += msg + "\n"; console.error(msg); }
+
+const canvas = $('gl');
+const gl = canvas.getContext('webgl2', { antialias:false, alpha:false, depth:false, stencil:false, powerPreference:'high-performance' });
+if(!gl){ fail('此浏览器不支持 WebGL2,无法渲染时空曲率。请使用新版 Chrome / Edge / Firefox。'); return; }
+const floatExt = gl.getExtension('EXT_color_buffer_float');
+
+/* ---------------- shaders ---------------- */
+const VS = `#version 300 es
+void main(){
+  vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2))*2.0-1.0;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const FS_SCENE = `#version 300 es
+precision highp float;
+out vec4 O;
+uniform vec2  uRes;
+uniform float uTime;
+uniform vec3  uCamPos;
+uniform mat3  uCamMat;
+uniform float uDiskGain;
+uniform float uLens;
+uniform float uSkyGain;
+uniform float uLDR;
+uniform float uExpo;
+#define STEPS 416
+#define ESC_R 44.0
+
+float hash12(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float hash13(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float vnoise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),
+             mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x), f.y);
+}
+float fbm(vec2 p){
+  float s=0.0,a=0.5;
+  for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+vec2(19.7,9.2); a*=0.5; }
+  return s;
+}
+
+/* ---- blackbody-ish ramp: t≈0 deep red → 1.4 blue-white ---- */
+vec3 blackbody(float t){
+  t = clamp(t, 0.0, 1.6);
+  vec3 c = mix(vec3(0.42,0.03,0.00), vec3(1.05,0.32,0.03), smoothstep(0.0,0.35,t));
+  c = mix(c, vec3(1.25,0.72,0.28), smoothstep(0.30,0.70,t));
+  c = mix(c, vec3(1.30,1.08,0.82), smoothstep(0.65,1.05,t));
+  c = mix(c, vec3(1.18,1.26,1.55), smoothstep(1.00,1.55,t));
+  return c;
+}
+
+/* ---- accretion disk: emission + doppler + gravitational redshift ---- */
+vec4 diskSample(vec3 hp, vec3 rd){
+  float rr = length(hp.xz);
+  const float INNER = 2.25, OUTER = 13.5;
+  float fade = smoothstep(INNER, INNER+0.6, rr) * (1.0 - smoothstep(OUTER-4.5, OUTER, rr));
+  if(fade <= 0.001) return vec4(0.0);
+  // 差速旋转:内快外慢
+  float omega = 0.9 * pow(rr, -1.5);
+  float ph = atan(hp.z, hp.x) - uTime*omega*2.2;
+  vec2 circ = vec2(cos(ph), sin(ph));
+  float n = fbm(circ*2.7 + vec2(rr*1.35, 0.0)) * 0.55
+          + fbm(circ*6.1 + vec2(rr*3.6, 7.7) - uTime*0.012) * 0.33
+          + fbm(circ*13.0 + vec2(rr*8.0, 2.3) + uTime*0.02) * 0.12;
+  float dens = pow(clamp(n*1.45, 0.0, 1.0), 2.4) * fade;
+  if(dens <= 0.0004) return vec4(0.0);
+  // 开普勒速度 + 相对论
+  float beta = clamp(sqrt(0.5/max(rr-1.0, 0.4)), 0.0, 0.94);
+  vec3 vhat  = normalize(vec3(-hp.z, 0.0, hp.x));
+  float gam  = 1.0/sqrt(1.0-beta*beta);
+  float dop  = 1.0/(gam*(1.0-beta*dot(vhat, -normalize(rd))));
+  float g    = sqrt(max(1.0-1.0/max(rr,1.02), 0.02));   // 引力红移
+  float shift = clamp(dop*g, 0.12, 2.5);
+  float boost = pow(shift, 2.7);
+  float temp = mix(1.55, 0.38, smoothstep(INNER, OUTER, rr));
+  vec3 col = blackbody(temp*pow(shift, 0.8));
+  float alpha = clamp(dens*1.5, 0.0, 1.0);
+  return vec4(col * dens * boost * uDiskGain, alpha);
+}
+
+/* ---- procedural sky ---- */
+vec3 starLayer(vec3 d, float n, float thr, float sz){
+  vec3 p = d*n; vec3 id = floor(p); vec3 f = p-id;
+  float h = hash13(id);
+  if(h < thr) return vec3(0.0);
+  vec3 sp = vec3(hash13(id+11.1), hash13(id+27.3), hash13(id+47.7));
+  float dd = length(f-sp);
+  float b = smoothstep(sz, 0.0, dd);
+  float mag = pow(hash13(id+7.7), 5.0)*2.8 + 0.15;
+  vec3 tint = mix(vec3(1.0,0.80,0.58), vec3(0.70,0.80,1.05), hash13(id+3.3));
+  return b*mag*tint;
+}
+vec3 skyColor(vec3 d){
+  vec3 c = vec3(0.0);
+  // 银河带
+  vec3 gal = normalize(vec3(0.34, 1.0, 0.52));
+  float band = exp(-pow(dot(d,gal)*2.6, 2.0));
+  float neb = fbm(vec2(atan(d.z,d.x)*2.4, d.y*3.6) + 11.3);
+  c += band * (0.014 + 0.030*neb) * vec3(0.42,0.52,0.88);
+  c += band * band * 0.012 * vec3(0.85,0.55,0.75);
+  // 星
+  c += starLayer(d, 190.0, 0.990, 0.12) * 0.95;
+  c += starLayer(d,  90.0, 0.972, 0.14) * 0.9;
+  c += starLayer(d,  34.0, 0.940, 0.20) * 0.5;
+  return c * uSkyGain;
+}
+
+vec3 render(vec2 uv){
+  vec3 pos = uCamPos;
+  vec3 dir = normalize(uCamMat * vec3(uv, -1.45));
+  float hh = dot(cross(pos, dir), cross(pos, dir));
+  vec3 col = vec3(0.0);
+  float T = 1.0;
+  bool escaped = false;
+  for(int i=0; i<STEPS; i++){
+    float r = length(pos);
+    if(r > ESC_R && dot(pos, dir) > 0.0){ escaped = true; break; }
+    if(r < 1.0){ T = 0.0; break; }              // 落入视界 → 纯黑剪影
+    float dt = clamp(0.060*r, 0.028, 0.50);
+    float r2 = dot(pos, pos);
+    vec3 acc = -1.5*hh*uLens*pos / (r2*r2*sqrt(r2));
+    dir += acc*dt;
+    vec3 np = pos + dir*dt;
+    if(pos.y*np.y < 0.0){                        // 穿越赤道面 → 采样吸积盘
+      float t = pos.y/(pos.y-np.y);
+      vec4 d = diskSample(mix(pos,np,t), dir);
+      col += T*d.rgb;
+      T *= 1.0-d.a;
+      if(T < 0.02) break;
+    }
+    pos = np;
+  }
+  if(escaped || T > 0.02) col += T*skyColor(normalize(dir));
+  return col;
+}
+
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy*2.0 - uRes)/uRes.y;
+  vec3 c = render(uv);
+  if(uLDR > 0.5){                       // 无 HDR 缓冲回退:场景内直接 tonemap
+    c *= uExpo;
+    c = pow(aces(c*0.74), vec3(1.0/2.2));
+  }
+  O = vec4(c, 1.0);
+}`;
+
+const FS_POST = `#version 300 es
+precision highp float;
+out vec4 O;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uExposure, uBloom, uFade;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+void main(){
+  vec2 uv = gl_FragCoord.xy/uRes;
+  vec3 c = texture(uTex, uv).rgb;
+  vec3 bl = vec3(0.0);
+  float w = 0.30;
+  for(int i=1;i<=5;i++){ bl += textureLod(uTex, uv, float(i)).rgb * w; w *= 0.62; }
+  bl = max(bl - vec3(0.60), 0.0);
+  c += bl*uBloom;
+  c *= uExposure;
+  c = pow(aces(c*0.74), vec3(1.0/2.2));
+  O = vec4(c, 1.0);
+}`;
+
+/* ---------------- gl helpers ---------------- */
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    fail('着色器编译失败:\n' + gl.getShaderInfoLog(s));
+    return null;
+  }
+  return s;
+}
+function program(fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)){ fail('链接失败:\n' + gl.getProgramInfoLog(p)); return null; }
+  return p;
+}
+const progScene = program(FS_SCENE);
+const progPost  = floatExt ? program(FS_POST) : null;
+if(!progScene) return;
+gl.bindVertexArray(gl.createVertexArray());
+
+const U = (p, n) => gl.getUniformLocation(p, n);
+const uS = {
+  res: U(progScene,'uRes'), time: U(progScene,'uTime'), pos: U(progScene,'uCamPos'),
+  mat: U(progScene,'uCamMat'), disk: U(progScene,'uDiskGain'), lens: U(progScene,'uLens'),
+  sky: U(progScene,'uSkyGain'), ldr: U(progScene,'uLDR'), expo: U(progScene,'uExpo')
+};
+let uP = null;
+if(progPost) uP = { tex:U(progPost,'uTex'), res:U(progPost,'uRes'),
+  exp:U(progPost,'uExposure'), bloom:U(progPost,'uBloom') };
+
+/* ---------------- HDR framebuffer (with mips for bloom) ---------------- */
+let fbo = null, tex = null, fw = 0, fh = 0;
+function ensureFBO(w, h){
+  if(fw === w && fh === h) return;
+  fw = w; fh = h;
+  if(fbo) { gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); }
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ---------------- camera / state ---------------- */
+const state = {
+  yaw: 0.55, pitch: -0.16, dist: 13.5,
+  disk: 1, lens: 1, exposure: 1, speed: 1, bloom: 0.55, sky: 1,
+  autoOrbit: true, time: 12.0,
+  vYaw: 0, vPitch: 0
+};
+const DEF = Object.assign({}, state);
+let dragging = false, lastX = 0, lastY = 0, pinchD = 0, introDone = false;
+
+canvas.addEventListener('pointerdown', e => {
+  dragging = true; introDone = true; canvas.classList.add('dragging');
+  lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if(!dragging) return;
+  const dx = e.clientX-lastX, dy = e.clientY-lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  state.vYaw   = dx*0.0045;
+  state.vPitch = dy*0.0035;
+  state.yaw   += state.vYaw;
+  state.pitch  = Math.max(-1.45, Math.min(1.45, state.pitch + state.vPitch));
+});
+addEventListener('pointerup', () => { dragging = false; canvas.classList.remove('dragging'); });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); introDone = true;
+  state.dist = Math.min(38, Math.max(3.2, state.dist*Math.exp(e.deltaY*0.0011)));
+}, { passive:false });
+canvas.addEventListener('touchstart', e => {
+  if(e.touches.length === 2)
+    pinchD = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+}, { passive:true });
+canvas.addEventListener('touchmove', e => {
+  if(e.touches.length === 2 && pinchD > 0){
+    const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    state.dist = Math.min(38, Math.max(3.2, state.dist*pinchD/d));
+    pinchD = d;
+    e.preventDefault();
+  }
+}, { passive:false });
+
+/* ---------------- UI ---------------- */
+function bindSlider(id, out, key){
+  const el = $(id);
+  el.addEventListener('input', () => { state[key] = parseFloat(el.value); $(out).textContent = state[key].toFixed(2); });
+}
+bindSlider('sDisk','vDisk','disk');
+bindSlider('sLens','vLens','lens');
+bindSlider('sExp','vExp','exposure');
+bindSlider('sSpeed','vSpeed','speed');
+bindSlider('sBloom','vBloom','bloom');
+$('hideBtn').addEventListener('click', () => { $('panel').style.display='none'; $('panelBtn').style.display='block'; });
+$('panelBtn').addEventListener('click', () => { $('panel').style.display='block'; $('panelBtn').style.display='none'; });
+$('orbitBtn').addEventListener('click', e => {
+  state.autoOrbit = !state.autoOrbit;
+  e.target.classList.toggle('on', state.autoOrbit);
+});
+$('resetBtn').addEventListener('click', () => {
+  for(const k of ['yaw','pitch','dist','disk','lens','exposure','speed','bloom']) state[k] = DEF[k];
+  $('sDisk').value=DEF.disk; $('sLens').value=DEF.lens; $('sExp').value=DEF.exposure;
+  $('sSpeed').value=DEF.speed; $('sBloom').value=DEF.bloom;
+  $('vDisk').textContent=DEF.disk.toFixed(2); $('vLens').textContent=DEF.lens.toFixed(2);
+  $('vExp').textContent=DEF.exposure.toFixed(2); $('vSpeed').textContent=DEF.speed.toFixed(2);
+  $('vBloom').textContent=DEF.bloom.toFixed(2);
+});
+
+/* ---------------- resize ---------------- */
+let dpr = Math.min(window.devicePixelRatio||1, 1.75), qScale = 1;
+function resize(){
+  dpr = Math.min(window.devicePixelRatio||1, 1.75)*qScale;
+  const w = Math.max(2, Math.round(innerWidth*dpr)), h = Math.max(2, Math.round(innerHeight*dpr));
+  if(canvas.width!==w || canvas.height!==h){ canvas.width=w; canvas.height=h; }
+  if(floatExt) ensureFBO(w, h);
+}
+addEventListener('resize', resize);
+resize();
+
+/* ---------------- adaptive quality + loop ---------------- */
+let frames=0, acc=0, lastT=performance.now(), lastCool=0;
+const fpsEl=$('fps');
+let fpsTimer=0;
+
+function frame(now){
+  const dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
+  state.time += dt*state.speed;
+
+  // 惯性 + 自动环绕
+  if(!dragging){
+    state.yaw += state.vYaw; state.pitch = Math.min(1.45, Math.max(-1.45, state.pitch+state.vPitch));
+    state.vYaw *= 0.94; state.vPitch *= 0.94;
+    if(state.autoOrbit) state.yaw += dt*0.055;
+  }
+  // 开场推近(用户操作即打断)
+  if(!introDone){
+    const t0 = Math.min(1, (now-800)/2600);
+    state.dist = DEF.dist + (22-DEF.dist)*Math.pow(1-t0,3);
+    if(t0 >= 1) introDone = true;
+  }
+
+  // 相机
+  const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  const px = state.dist*cp*Math.cos(state.yaw), py = state.dist*sp, pz = state.dist*cp*Math.sin(state.yaw);
+  const f = [-px,-py,-pz];                                     // forward → 原点
+  const fl = Math.hypot(f[0],f[1],f[2]); f[0]/=fl; f[1]/=fl; f[2]/=fl;
+  let r = [-f[2], 0, f[0]];                                    // right = forward × up
+  const rl = Math.hypot(r[0],r[2])||1; r[0]/=rl; r[2]/=rl;
+  const u = [ r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0] ];
+
+  resize();
+  if(floatExt) gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.useProgram(progScene);
+  gl.uniform2f(uS.res, canvas.width, canvas.height);
+  gl.uniform1f(uS.time, state.time);
+  gl.uniform3f(uS.pos, px, py, pz);
+  gl.uniformMatrix3fv(uS.mat, false, [r[0],r[1],r[2], u[0],u[1],u[2], -f[0],-f[1],-f[2]]);
+  gl.uniform1f(uS.disk, state.disk);
+  gl.uniform1f(uS.lens, state.lens);
+  gl.uniform1f(uS.sky, state.sky);
+  gl.uniform1f(uS.ldr, floatExt ? 0.0 : 1.0);
+  gl.uniform1f(uS.expo, state.exposure);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if(progPost){
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.useProgram(progPost);
+    gl.uniform2f(uP.res, canvas.width, canvas.height);
+    gl.uniform1f(uP.exp, state.exposure);
+    gl.uniform1f(uP.bloom, state.bloom);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else {
+    // 无浮点缓冲 → 直接在场景里做简化 tonemap
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // 自适应画质
+  acc += dt; frames++;
+  if(acc >= 1.0){
+    const avg = acc/frames;
+    if(avg > 0.033 && qScale > 0.6 && now-lastCool > 3000){ qScale *= 0.82; lastCool = now; }
+    else if(avg < 0.020 && qScale < 1 && now-lastCool > 3000){ qScale = Math.min(1, qScale/0.82); lastCool = now; }
+    fpsTimer++;
+    fpsEl.textContent = Math.round(frames/acc) + ' fps · ' + Math.round(canvas.width) + '×' + Math.round(canvas.height);
+    acc = 0; frames = 0;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

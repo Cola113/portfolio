@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>造物集 · 互动作品集 | Creative Code Works</title>
+<meta name="description" content="五个沉浸式 WebGL / Three.js 互动作品:乐高四驱拉力车、黑洞引力透镜、三阶魔方、天空之城、忍者神龟空中巡逻。">
+<style>
+  :root{
+    --bg0:#0b0c0f;
+    --bg1:#13151a;
+    --ink:#eceae4;
+    --ink-soft:#9a9da6;
+    --gold:#d9a514;
+    --red:#c4281c;
+    --line:rgba(236,234,228,.1);
+    --card:#16181d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;min-height:100%}
+  body{
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 85% -10%, rgba(217,165,20,.09), transparent 60%),
+      radial-gradient(900px 600px at -10% 30%, rgba(196,40,28,.08), transparent 55%),
+      radial-gradient(1000px 800px at 50% 115%, rgba(60,90,160,.10), transparent 60%),
+      linear-gradient(180deg, var(--bg1), var(--bg0));
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  #stars{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.7}
+  .wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:72px 34px 90px}
+
+  /* ---------- 页眉 ---------- */
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .eyebrow{
+    display:flex;align-items:center;gap:12px;
+    font-size:11px;font-weight:700;letter-spacing:.42em;color:var(--ink-soft);
+  }
+  .eyebrow::before{content:"";width:36px;height:2px;background:var(--red)}
+  h1{
+    margin-top:16px;
+    font-family:"STZhongsong","SimSun","Noto Serif SC",serif;font-weight:900;
+    font-size:clamp(44px,7vw,84px);line-height:1.05;letter-spacing:.08em;
+    background:linear-gradient(115deg,#f5f2e8 25%, #d9a514 55%, #f5f2e8 80%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .sub{margin-top:14px;font-size:13px;font-weight:600;letter-spacing:.3em;color:var(--ink-soft)}
+  .sub b{color:var(--ink)}
+  .stats{display:flex;gap:0;padding:14px 4px;margin-top:8px}
+  .stats .cell{padding:4px 22px;border-left:1px solid var(--line);text-align:left}
+  .stats .cell:first-child{border-left:none}
+  .stats .num{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+  .stats .lab{margin-top:6px;font-size:10px;font-weight:700;letter-spacing:.26em;color:var(--ink-soft)}
+
+  /* ---------- 卡片墙 ---------- */
+  .grid{
+    margin-top:54px;
+    display:grid;grid-template-columns:repeat(2,1fr);gap:26px;
+  }
+  .card{
+    position:relative;display:block;text-decoration:none;color:inherit;
+    background:var(--card);
+    border:1px solid var(--line);border-radius:20px;overflow:hidden;
+    transition:transform .45s cubic-bezier(.2,.8,.2,1), border-color .45s, box-shadow .45s;
+    opacity:0;transform:translateY(26px);
+  }
+  body.ready .card{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+  body.ready .card:nth-child(1){animation-delay:.05s}
+  body.ready .card:nth-child(2){animation-delay:.16s}
+  body.ready .card:nth-child(3){animation-delay:.27s}
+  body.ready .card:nth-child(4){animation-delay:.38s}
+  body.ready .card:nth-child(5){animation-delay:.49s}
+  @keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+  .card:hover{transform:translateY(-8px);border-color:rgba(217,165,20,.45);box-shadow:0 30px 70px -28px rgba(0,0,0,.85)}
+  .card.featured{grid-column:1 / -1}
+  .card.featured .thumb{aspect-ratio:21/9}
+  .thumb{
+    position:relative;aspect-ratio:16/10;overflow:hidden;background:#0d0e11;
+  }
+  .thumb img{
+    width:100%;height:100%;object-fit:cover;display:block;
+    transition:transform .8s cubic-bezier(.2,.8,.2,1), filter .45s;
+  }
+  .card:hover .thumb img{transform:scale(1.055);filter:brightness(1.07) saturate(1.05)}
+  .thumb::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg, transparent 46%, rgba(10,11,14,.88));
+  }
+  .shine{
+    position:absolute;top:0;left:-80%;width:55%;height:100%;z-index:2;
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.14), transparent);
+    transform:skewX(-18deg);transition:left .8s ease;
+    pointer-events:none;
+  }
+  .card:hover .shine{left:130%}
+  .badge{
+    position:absolute;top:16px;left:16px;z-index:3;
+    font-size:10px;font-weight:700;letter-spacing:.3em;color:#0d0e11;
+    background:linear-gradient(115deg,#f0d98c,#d9a514);
+    padding:6px 12px;border-radius:99px;
+    box-shadow:0 6px 18px rgba(217,165,20,.35);
+  }
+  .meta{
+    position:absolute;left:0;right:0;bottom:0;z-index:3;
+    padding:20px 24px 18px;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;
+  }
+  .meta .t h2{
+    font-family:"STZhongsong","SimSun","Noto Serif SC",serif;font-weight:900;
+    font-size:24px;letter-spacing:.05em;line-height:1.2;
+  }
+  .card.featured .meta .t h2{font-size:clamp(24px,3vw,34px)}
+  .meta .t .en{margin-top:6px;font-size:10.5px;font-weight:700;letter-spacing:.3em;color:var(--ink-soft)}
+  .go{
+    flex:none;display:flex;align-items:center;gap:8px;
+    font-size:12px;font-weight:700;letter-spacing:.2em;color:var(--gold);
+    opacity:0;transform:translateX(-8px);transition:opacity .35s, transform .35s;
+  }
+  .card:hover .go{opacity:1;transform:none}
+  .tags{
+    display:flex;gap:8px;flex-wrap:wrap;
+    padding:14px 24px 20px;
+  }
+  .tag{
+    font-size:10.5px;font-weight:700;letter-spacing:.14em;color:var(--ink-soft);
+    border:1px solid var(--line);border-radius:99px;padding:5px 12px;
+    transition:color .3s, border-color .3s;
+  }
+  .card:hover .tag{color:#cf9f12;border-color:rgba(217,165,20,.4)}
+  .desc{padding:0 24px 22px;font-size:13px;line-height:1.75;color:var(--ink-soft)}
+  .card.featured .desc{font-size:14px}
+
+  /* ---------- 页脚 ---------- */
+  footer{
+    margin-top:80px;padding-top:26px;border-top:1px solid var(--line);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    font-size:11px;font-weight:600;letter-spacing:.26em;color:var(--ink-soft);
+  }
+  footer b{color:var(--gold);font-weight:700}
+
+  .no-anim .card{animation:none !important;opacity:1 !important;transform:none !important}
+
+  @media (max-width:860px){
+    .grid{grid-template-columns:1fr}
+    .wrap{padding:52px 22px 70px}
+    .stats .cell{padding:4px 14px}
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="eyebrow">CREATIVE CODE · 互动作品集</div>
+      <h1>造物集</h1>
+      <div class="sub"><b>五个沉浸式作品</b> · 由代码与光构成 · 2026</div>
+    </div>
+    <div class="stats">
+      <div class="cell"><div class="num">5</div><div class="lab">作品 WORKS</div></div>
+      <div class="cell"><div class="num">3D</div><div class="lab">实时渲染 LIVE</div></div>
+      <div class="cell"><div class="num">0</div><div class="lab">构建依赖 BUILD</div></div>
+    </div>
+  </header>
+
+  <nav class="grid">
+
+    <a class="card featured" href="works/lego-4x4/">
+      <div class="thumb">
+        <img src="assets/thumbs/lego-4x4.png" alt="乐高四驱拉力车">
+        <div class="shine"></div>
+        <div class="badge">NEW · 最新</div>
+        <div class="meta">
+          <div class="t">
+            <h2>乐高 · 四驱拉力车</h2>
+            <div class="en">LEGO 4×4 OFF-ROAD PICKUP</div>
+          </div>
+          <div class="go">进入作品 →</div>
+        </div>
+      </div>
+      <div class="desc">86 块颗粒从天而降、逐块咬合成车:真实乐高砖体系、人字纹越野胎、爆炸视图、行驶尘土与点亮的大灯 —— 一座可以拆开重装的积木工坊。</div>
+      <div class="tags"><span class="tag">Three.js</span><span class="tag">拼装动画</span><span class="tag">PBR 材质</span><span class="tag">音效</span></div>
+    </a>
+
+    <a class="card" href="works/blackhole.html">
+      <div class="thumb">
+        <img src="assets/thumbs/blackhole.png" alt="黑洞">
+        <div class="shine"></div>
+        <div class="meta">
+          <div class="t"><h2>黑洞 · Schwarzschild</h2><div class="en">GRAVITATIONAL LENSING</div></div>
+          <div class="go">进入作品 →</div>
+        </div>
+      </div>
+      <div class="tags"><span class="tag">原生 WebGL</span><span class="tag">着色器</span><span class="tag">引力透镜</span></div>
+    </a>
+
+    <a class="card" href="works/rubiks-cube.html">
+      <div class="thumb">
+        <img src="assets/thumbs/rubiks-cube.png" alt="三阶魔方">
+        <div class="shine"></div>
+        <div class="meta">
+          <div class="t"><h2>三阶魔方</h2><div class="en">RUBIK'S CUBE</div></div>
+          <div class="go">进入作品 →</div>
+        </div>
+      </div>
+      <div class="tags"><span class="tag">Three.js</span><span class="tag">手势交互</span><span class="tag">Tween</span></div>
+    </a>
+
+    <a class="card" href="works/sky-city.html">
+      <div class="thumb">
+        <img src="assets/thumbs/sky-city.png" alt="天空之城">
+        <div class="shine"></div>
+        <div class="meta">
+          <div class="t"><h2>天空之城 · Skyhold</h2><div class="en">FLOATING FORTRESS</div></div>
+          <div class="go">进入作品 →</div>
+        </div>
+      </div>
+      <div class="tags"><span class="tag">Three.js</span><span class="tag">场景搭建</span><span class="tag">光影</span></div>
+    </a>
+
+    <a class="card" href="works/tmnt-vulture.html">
+      <div class="thumb">
+        <img src="assets/thumbs/tmnt-vulture.png" alt="忍者神龟骑秃鹫">
+        <div class="shine"></div>
+        <div class="meta">
+          <div class="t"><h2>忍者神龟骑秃鹫</h2><div class="en">AIR PATROL</div></div>
+          <div class="go">进入作品 →</div>
+        </div>
+      </div>
+      <div class="tags"><span class="tag">CSS 动画</span><span class="tag">童趣场景</span><span class="tag">纯前端</span></div>
+    </a>
+
+  </nav>
+
+  <footer>
+    <div>以代码造物 · <b>BUILT WITH THREE.JS &amp; WEBGL</b></div>
+    <div>VERCEL READY · <b>STATIC</b></div>
+  </footer>
+</div>
+
+<script>
+  /* 星尘背景(极轻量) */
+  (function () {
+    const c = document.getElementById('stars'), ctx = c.getContext('2d');
+    let W, H, pts = [];
+    function resize() {
+      c.width = innerWidth; c.height = innerHeight;
+      const n = Math.min(160, Math.floor(c.width * c.height / 14000));
+      pts = Array.from({ length: n }, () => ({
+        x: Math.random() * c.width, y: Math.random() * c.height,
+        r: Math.random() * 1.4 + 0.3, s: Math.random() * 0.16 + 0.04,
+        a: Math.random() * 0.5 + 0.15, p: Math.random() * Math.PI * 2
+      }));
+    }
+    function tick(t) {
+      ctx.clearRect(0, 0, c.width, c.height);
+      for (const p of pts) {
+        p.x -= p.s; if (p.x < -4) { p.x = c.width + 4; p.y = Math.random() * c.height; }
+        const a = p.a * (0.65 + 0.35 * Math.sin(t / 900 + p.p));
+        ctx.fillStyle = 'rgba(236,231,214,' + a.toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832); ctx.fill();
+      }
+      requestAnimationFrame(tick);
+    }
+    addEventListener('resize', resize);
+    resize();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(tick);
+  })();
+
+  /* 入场动画(static 模式跳过,便于截图与低动效环境) */
+  const staticMode = location.search.indexOf('static') >= 0;
+  if (staticMode) document.body.classList.add('no-anim', 'ready');
+  else requestAnimationFrame(() => document.body.classList.add('ready'));
+</script>
+</body>
+</html>

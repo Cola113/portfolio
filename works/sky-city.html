@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>天空之城 · Skyhold</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0e1a;
+    font-family:Georgia,"Times New Roman","STKaiti","KaiTi",serif}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .ui{position:fixed;z-index:10;color:#f4e6c0;user-select:none;-webkit-user-select:none}
+  #title{top:26px;left:32px;pointer-events:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.6))}
+  #title h1{margin:0;font-size:40px;letter-spacing:10px;font-weight:normal;
+    background:linear-gradient(#fff8e0 15%,#ffd76a 55%,#b8860b 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  #title .sub{margin-top:6px;font-size:11px;letter-spacing:5px;opacity:.75}
+  #panel{top:28px;right:28px;display:flex;gap:10px}
+  .btn{cursor:pointer;padding:8px 16px;font-size:13px;letter-spacing:3px;color:#f4e6c0;
+    border:1px solid rgba(255,215,120,.45);border-radius:3px;background:rgba(20,16,8,.5);
+    backdrop-filter:blur(6px);transition:.25s}
+  .btn:hover{background:rgba(255,210,110,.16);border-color:rgba(255,220,140,.8);color:#fff3d0}
+  .btn.on{background:rgba(255,200,90,.22);border-color:#ffd76a;box-shadow:0 0 12px rgba(255,200,90,.35)}
+  #hint{bottom:22px;left:32px;font-size:12px;letter-spacing:1px;opacity:.65;line-height:1.9}
+  #vig{position:fixed;inset:0;z-index:5;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(8,10,24,.42) 100%)}
+  #err{inset:0;display:none;place-items:center;font-size:15px;color:#e8c990;background:#12141f}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="vig"></div>
+<div class="ui" id="title"><h1>天空之城</h1><div class="sub">SKYHOLD · THE FLOATING CITADEL</div></div>
+<div class="ui" id="panel"><div class="btn on" id="bRot">环 游</div><div class="btn" id="bNight">夜 幕</div></div>
+<div class="ui" id="hint">拖拽 旋转 &nbsp;·&nbsp; 滚轮 缩放 &nbsp;·&nbsp; 右键 平移<br>双击 回到初始视角</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ================= 基础 ================= */
+const renderer=new THREE.WebGLRenderer({antialias:true,canvas:document.getElementById('cv')});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.5,3000);
+const CAM0=new THREE.Vector3(75,42,80);
+camera.position.copy(CAM0);
+
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.target.set(0,10,0);
+controls.enableDamping=true;controls.dampingFactor=0.06;
+controls.minDistance=22;controls.maxDistance=220;
+controls.maxPolarAngle=Math.PI*0.62;
+controls.autoRotate=true;controls.autoRotateSpeed=0.55;
+renderer.domElement.addEventListener('dblclick',()=>{
+  camera.position.copy(CAM0);controls.target.set(0,10,0);
+});
+
+const SUNDIR=new THREE.Vector3(0.55,0.6,0.42).normalize();
+const sun=new THREE.DirectionalLight(0xfff1d6,0.95);
+sun.position.copy(SUNDIR).multiplyScalar(160);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-75,right:75,top:75,bottom:-75,near:40,far:340});
+scene.add(sun);
+const moon=new THREE.DirectionalLight(0x9fb8ff,0);
+moon.position.set(-90,120,-80);scene.add(moon);
+const amb=new THREE.AmbientLight(0x8fa3c8,0.35);scene.add(amb);
+const hemi=new THREE.HemisphereLight(0xcfe2ff,0x6b5a43,0.32);scene.add(hemi);
+scene.fog=new THREE.Fog(0xd7e4f2,140,460);
+
+/* ---------- 天空穹顶 ---------- */
+function skyTex(night){
+  const c=document.createElement('canvas');c.width=64;c.height=1024;const g=c.getContext('2d');
+  const L=g.createLinearGradient(0,0,0,1024);
+  if(night){
+    L.addColorStop(0,'#050816');L.addColorStop(.45,'#0b1330');L.addColorStop(.62,'#1a2350');
+    L.addColorStop(.72,'#121a38');L.addColorStop(1,'#070a16');
+    g.fillStyle=L;g.fillRect(0,0,64,1024);
+    for(let i=0;i<420;i++){
+      const x=Math.random()*64,y=Math.random()*640;
+      g.globalAlpha=.3+Math.random()*.7;
+      g.fillStyle=Math.random()<.25?'#bcd2ff':'#ffffff';
+      const s=Math.random()<.08?2:1;g.fillRect(x,y,s,s);
+    }
+  }else{
+    L.addColorStop(0,'#2a5aa6');L.addColorStop(.42,'#7fa9d8');L.addColorStop(.56,'#cfe3f2');
+    L.addColorStop(.65,'#ffe3b4');L.addColorStop(.74,'#efc291');L.addColorStop(1,'#8a7a68');
+    g.fillStyle=L;g.fillRect(0,0,64,1024);
+  }
+  return new THREE.CanvasTexture(c);
+}
+const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,24),
+  new THREE.MeshBasicMaterial({map:skyTex(false),side:THREE.BackSide,fog:false,depthWrite:false}));
+scene.add(sky);
+let nightMode=false;
+function applySky(){sky.material.map=skyTex(nightMode);sky.material.needsUpdate=true;}
+applySky();
+
+/* ---------- 光晕贴图 ---------- */
+function glowTex(inner,mid){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  const g0=g.createRadialGradient(64,64,0,64,64,64);
+  g0.addColorStop(0,inner);g0.addColorStop(.35,mid);g0.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=g0;g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const sunTex=glowTex('rgba(255,252,235,1)','rgba(255,214,140,.55)');
+const moonTex=glowTex('rgba(235,242,255,1)','rgba(150,180,255,.35)');
+const softTex=glowTex('rgba(255,255,255,.9)','rgba(255,255,255,.35)');
+const sunSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex('rgba(255,252,235,1)','rgba(255,214,140,.55)'),transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
+sunSpr.position.copy(SUNDIR).multiplyScalar(700);sunSpr.scale.set(230,230,1);scene.add(sunSpr);
+const moonSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:moonTex,transparent:true,opacity:0,fog:false,blending:THREE.AdditiveBlending,depthWrite:false}));
+moonSpr.position.set(-720,560,-640);moonSpr.scale.set(90,90,1);scene.add(moonSpr);
+
+/* ---------- 星空 ---------- */
+const starGeo=new THREE.BufferGeometry();
+{
+  const p=[];
+  for(let i=0;i<650;i++){
+    const a=Math.random()*Math.PI*2,e=Math.acos(1-Math.random()*0.92);
+    const r=850;
+    p.push(Math.cos(a)*Math.sin(e)*r,Math.cos(e)*r*.95+30,Math.sin(a)*Math.sin(e)*r);
+  }
+  starGeo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+}
+const starMat=new THREE.PointsMaterial({size:1.9,sizeAttenuation:false,map:glowTex('rgba(255,255,255,1)','rgba(190,210,255,.4)'),
+  transparent:true,opacity:0,depthWrite:false,fog:false,blending:THREE.AdditiveBlending});
+scene.add(new THREE.Points(starGeo,starMat));
+
+/* ---------- 体素数据 ---------- */
+const GS=0.5;                                           // 体素颗粒(世界单位)
+const box=new THREE.BoxGeometry(GS,GS,GS);
+const box1=new THREE.BoxGeometry(1,1,1);                // 动态元素用整块
+const vox=[],gl=[],wa=[],used=new Set();
+function addB(x,y,z,c,s,kind){
+  x=Math.round(x);y=Math.round(y);z=Math.round(z);
+  const k=x+'|'+y+'|'+z;if(used.has(k))return;used.add(k);
+  ((kind===2)?wa:(kind===1)?gl:vox).push({x:x*GS,y:y*GS,z:z*GS,c,s:s||1});
+}
+function h2(a,b){let n=(a*374761393+b*668261963)|0;n=Math.imul(n^(n>>>13),1274126173);return((n^(n>>>16))>>>0)/4294967296;}
+const GRASS=[0x6fb84e,0x63a844,0x7cc45a,0x5da03e,0x8fce67];
+const DIRT=[0x7a5a3a,0x6e5033,0x835f3c];
+const ROCK=[0x787c82,0x6a6e74,0x84888e,0x5f6369,0x8d9096];
+const STONE=[0xdcd4c2,0xd2c9b6,0xc7beab];
+const STONE2=[0xb3ab99,0xa49c8b,0xbdb5a4];
+const ROOF=[0x3f6fc4,0x3763b3,0x4a7ad4,0x33579f];
+const ROOF2=[0x2f55a0,0x2a4c92];
+const WOOD=[0x7a5230,0x6b4629,0x855a36];
+const GOLD=[0xffd35c,0xf5c443];
+const LEAF=[0x3f8f45,0x2f7a36,0x4d9e50,0x2a6e30];
+const PURPLE=[0x8a68d8,0x7a58c8];
+function pick(a,x,z,k){return a[(h2(x*7+(k||1)*131,z*13+(k||1)*29)*a.length)|0];}
+
+/* ================= 造型工具 ================= */
+function disk(cx,y,cz,r,c,kind){
+  const R=Math.ceil(r+0.4);
+  for(let dx=-R;dx<=R;dx++)for(let dz=-R;dz<=R;dz++)
+    if(Math.hypot(dx,dz)<=r+0.35)
+      addB(cx+dx,y,cz+dz,typeof c==='function'?c(dx,dz):c,1,kind);
+}
+function ring(cx,y,cz,r,c,kind){
+  const R=Math.ceil(r+0.4);
+  for(let dx=-R;dx<=R;dx++)for(let dz=-R;dz<=R;dz++){
+    const d=Math.hypot(dx,dz);
+    if(d<=r+0.35&&d>=r-0.8)addB(cx+dx,y,cz+dz,typeof c==='function'?c(dx,dz):c,1,kind);
+  }
+}
+function crenel(cx,y,cz,r){
+  const R=Math.ceil(r+0.4);
+  for(let dx=-R;dx<=R;dx++)for(let dz=-R;dz<=R;dz++){
+    const d=Math.hypot(dx,dz);
+    if(d<=r+0.35&&d>=r-0.8&&((dx+dz)&1))addB(cx+dx,y,cz+dz,pick(STONE,cx+dx,cz+dz,5));
+  }
+}
+function cone(cx,y,cz,r,h,c1,c2){
+  for(let i=0;i<h;i++){
+    const rr=r*(1-i/h),ci=Math.max(0,Math.ceil(rr+0.4));
+    for(let dx=-ci;dx<=ci;dx++)for(let dz=-ci;dz<=ci;dz++)
+      if(Math.hypot(dx,dz)<=rr+0.35)
+        addB(cx+dx,y+i,cz+dz,pick((dx+dz+i)&1?c2:c1,cx+dx,cz+dz,i));
+  }
+}
+function tower(cx,cy,cz,r,h,wins,winC){
+  const rr=Math.max(1,Math.floor(r));
+  if(wins)for(const y of wins)for(let k=0;k<2;k++){
+    addB(cx+rr,cy+y+k,cz,winC||0xffcf7a,1,1);
+    addB(cx-rr,cy+y+k,cz,winC||0xffcf7a,1,1);
+    addB(cx,cy+y+k,cz+rr,winC||0xffcf7a,1,1);
+    addB(cx,cy+y+k,cz-rr,winC||0xffcf7a,1,1);
+  }
+  for(let y=0;y<h;y++)
+    ring(cx,cy+y,cz,r,(dx,dz)=>pick(y%7===3?STONE2:STONE,cx+dx,cz+dz,y*3));
+}
+function corbel(cx,y,cz,r){                              // 檐下斗拱(挑出)
+  const R=Math.ceil(r+1.4);
+  for(let dx=-R;dx<=R;dx++)for(let dz=-R;dz<=R;dz++){
+    const d=Math.hypot(dx,dz);
+    if(d<=r+1.2&&d>=r+0.2&&((dx+dz)&1))addB(cx+dx,y,cz+dz,pick(STONE2,cx+dx,cz+dz,3));
+  }
+}
+function towerTop(cx,cy,cz,r,roofC1,roofC2){
+  ring(cx,cy,cz,r+0.9,(dx,dz)=>pick(STONE2,cx+dx,cz+dz,1));
+  cone(cx,cy+1,cz,r+0.7,Math.round(r*2.2)+2,roofC1||ROOF,roofC2||ROOF2);
+}
+function tree(x,y,z,autumn){
+  const th=4+((h2(x,z)*4)|0);
+  for(let k=1;k<=th;k++)addB(x,y+k,z,pick(WOOD,x,z,k));
+  const cy=y+th+1,LP=autumn?[0xd8843a,0xc06a2c,0xe8a04a,0xb85c24]:LEAF;
+  for(let dy=-2;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
+    if(Math.hypot(dx,dy*1.25,dz)<=3.3&&h2(x*31+dx*7+dy*3,z*17+dz*5+dy)>0.22)
+      addB(x+dx,cy+dy,z+dz,pick(LP,x+dx,z+dz,dy+5));
+  }
+  addB(x,cy+3,z,pick(LP,x,z,9));
+}
+function lamp(x,y,z){
+  addB(x,y+1,z,0x4c3a26);addB(x,y+2,z,0x4c3a26);
+  addB(x,y+3,z,0xffd97a,1,1);addB(x,y+4,z,0xffd35c,0.5,1);
+}
+function flowers(cx,cy,cz,R,n,salt){
+  const FC=[0xe86a8a,0xf5d060,0xf5f0e8,0xc86ae8,0xef8a5a];
+  for(let i=0;i<n;i++){
+    const a=h2(salt,i*3)*Math.PI*2,r=(R-1.2)*Math.sqrt(h2(i,salt*7));
+    addB(cx+Math.cos(a)*r,cy+1,cz+Math.sin(a)*r,FC[i%FC.length],0.42);
+  }
+}
+function bridge(x1,y1,z1,x2,y2,z2){
+  const dx=x2-x1,dz=z2-z1,n=Math.ceil(Math.hypot(dx,dz)),px=-dz/n,pz=dx/n;
+  for(let i=0;i<=n;i++){
+    const t=i/n,x=Math.round(x1+dx*t),z=Math.round(z1+dz*t);
+    const y=Math.round(y1+(y2-y1)*t-Math.sin(Math.PI*t)*2.5);
+    addB(x,y,z,pick(WOOD,x,z,i));
+    if((i&1)===0){
+      addB(Math.round(x+px),y+1,Math.round(z+pz),0x8a6a42);
+      addB(Math.round(x-px),y+1,Math.round(z-pz),0x8a6a42);
+    }
+    if(i%7===0)for(let k=1;k<=2;k++){
+      addB(Math.round(x+px),y+k,Math.round(z+pz),0x6a4a2c);
+      addB(Math.round(x-px),y+k,Math.round(z-pz),0x6a4a2c);
+    }
+  }
+}
+function island(cx,cy,cz,R,salt){
+  for(let dx=-R-1;dx<=R+1;dx++)for(let dz=-R-1;dz<=R+1;dz++){
+    const n=Math.sin(dx*0.35+cx*0.21+salt)*Math.cos(dz*0.3+cz*0.17+salt)*1.6
+           +Math.sin(dx*0.9+salt*2)*Math.cos(dz*0.8)*0.5;
+    const R2=R+n,d=Math.hypot(dx,dz);
+    if(d>R2)continue;
+    const e=d/R2;
+    addB(cx+dx,cy,cz+dz,pick(GRASS,cx+dx,cz+dz,salt));
+    addB(cx+dx,cy-1,cz+dz,pick(DIRT,cx+dx,cz+dz,salt+3));
+    const dep=Math.max(1,Math.round((1-e*e)*R*0.55+n*0.6));
+    for(let k=2;k<=dep+1;k++)
+      addB(cx+dx,cy-k,cz+dz,pick(ROCK,cx+dx,cz+dz,k+salt));
+  }
+  let yy=cy-Math.round(R*0.62)-2,rr=R*0.26;              // 垂坠尖底
+  while(rr>0.5){
+    disk(cx,yy,cz,rr,(dx,dz)=>pick(ROCK,cx+dx,cz+dz,yy));
+    if(rr>1.2&&h2(salt,yy)<0.6)addB(cx+2,yy,cz,0x86d8ff,0.5,1);
+    yy--;rr*=0.6;
+  }
+  for(let i=0;i<Math.min(R,14);i++){                     // 岛底垂根
+    const a=h2(salt*3,i)*Math.PI*2,r=R*(0.55+h2(i,salt)*0.35);
+    const x=Math.round(cx+Math.cos(a)*r),z=Math.round(cz+Math.sin(a)*r);
+    addB(x,cy-2-((h2(i,salt*5)*3)|0),z,pick(DIRT,x,z,salt));
+  }
+}
+
+/* ================= 建造世界 ================= */
+/* --- 主岛 + 城堡 --- */
+disk(0,0,0,15,(dx,dz)=>((dx+dz)&1)?0xe6dec9:pick(STONE,dx,dz,0)); // 棋盘石广场
+ring(0,0,0,15.8,(dx,dz)=>pick(STONE2,dx,dz,2));        // 广场镶边
+island(0,0,0,30,1);
+
+/* 主堡(11×11,高24,双高长窗) */
+for(const y of[6,12,18])for(const s of[-3,3]){
+  addB(s,y,5,0xffcf7a);addB(s,y+1,5,0xffcf7a);
+  addB(s,y,-5,0xffcf7a);addB(s,y+1,-5,0xffcf7a);
+  addB(5,y,s,0xffcf7a);addB(5,y+1,s,0xffcf7a);
+  addB(-5,y,s,0xffcf7a);addB(-5,y+1,s,0xffcf7a);
+}
+for(let k=21;k<=22;k++){addB(0,k,5,0xffcf7a);addB(0,k,-5,0xffcf7a);
+                        addB(5,k,0,0xffcf7a);addB(-5,k,0,0xffcf7a);}
+addB(0,1,5,0x5a4028);addB(0,2,5,0x5a4028);              // 木门
+for(let y=1;y<=24;y++)for(let dx=-5;dx<=5;dx++)for(let dz=-5;dz<=5;dz++){
+  if(Math.abs(dx)!==5&&Math.abs(dz)!==5)continue;
+  const cn=Math.abs(dx)===5&&Math.abs(dz)===5;
+  addB(dx,y,dz,cn?pick(STONE2,dx,dz,y):pick(STONE,dx,dz,y));
+}
+for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++)      // 檐口
+  if(Math.max(Math.abs(dx),Math.abs(dz))===6)addB(dx,25,dz,pick(STONE2,dx,dz,2));
+for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++)      // 垛口
+  if(Math.max(Math.abs(dx),Math.abs(dz))===6&&((dx+dz)&1))addB(dx,26,dz,pick(STONE,dx,dz,4));
+cone(0,25,0,5.4,7,ROOF,ROOF2);
+addB(0,32,0,0xffd35c,1,1);                              // 金顶
+for(let k=33;k<=35;k++)addB(0,k,0,0x3c2e1e);
+
+/* 四角塔(r4.5 高30,斗拱挑檐) */
+for(const sx of[-1,1])for(const sz of[-1,1]){
+  tower(sx*13,1,sz*13,4.5,30,[8,15,22]);
+  corbel(sx*13,30,sz*13,4.5);
+  ring(sx*13,31,sz*13,5.6,(dx,dz)=>pick(STONE2,dx,dz,1));
+  cone(sx*13,32,sz*13,5.2,9,ROOF,ROOF2);
+  addB(sx*13,41,sz*13,0xffd35c,0.9,1);
+  for(let k=42;k<=44;k++)addB(sx*13,k,sz*13,0x3c2e1e);
+}
+
+/* 城墙(双层,南门拱形开口) */
+addB(0,9,15,0xffd35c,1,1);                              // 门楣金徽(先占位)
+for(let i=-14;i<=14;i++)for(let k=1;k<=12;k++){
+  const open=(Math.abs(i)<=1&&k<=6)||(Math.abs(i)===2&&k<=4);
+  if(!open){
+    addB(i,k,15,pick(STONE,i,15,k));addB(i,k,-15,pick(STONE,i,-15,k));
+    addB(15,k,i,pick(STONE,15,i,k));addB(-15,k,i,pick(STONE,-15,i,k));
+  }
+  addB(i,k,14,pick(STONE,i,14,k+1));addB(i,k,-14,pick(STONE,i,-14,k+1));
+  addB(14,k,i,pick(STONE,14,i,k+1));addB(-14,k,i,pick(STONE,-14,i,k+1));
+}
+for(let i=-14;i<=14;i++)if(((i+14)&1)===0){             // 外侧垛口
+  addB(i,13,15,pick(STONE2,i,15,1));addB(i,13,-15,pick(STONE2,i,-15,1));
+  addB(15,13,i,pick(STONE2,15,i,1));addB(-15,13,i,pick(STONE2,-15,i,1));
+}
+for(const s of[-1,1]){                                  // 门楼双塔
+  tower(s*4,1,15,2.5,14,[6,11]);
+  corbel(s*4,15,15,2.5);
+  cone(s*4,16,15,3,6,ROOF,ROOF2);
+  for(let k=22;k<=23;k++)addB(s*4,k,15,0x3c2e1e);
+}
+for(const p of[[15,0],[-15,0],[0,-15]]){                // 夹墙小塔
+  tower(p[0],1,p[1],2.5,13,[6,10]);
+  corbel(p[0],14,p[1],2.5);
+  cone(p[0],15,p[1],3,5,ROOF,ROOF2);
+  addB(p[0],20,p[1],0xffd35c,0.7,1);
+}
+for(const dx of[-1,0,1])for(const z of[16,17])addB(dx,0,z,0xb3ab99); // 门前阶
+
+/* 西翼兵营(坡顶+烟囱) */
+addB(-7,1,0,0x5a4028);addB(-7,2,0,0x5a4028);            // 东门(先占位)
+for(const s of[-1,2])for(let k=4;k<=5;k++){addB(-7,k,s,0xffcf7a);addB(-13,k,s,0xffcf7a);}
+for(let y=1;y<=8;y++)for(let dx=-13;dx<=-7;dx++)for(let dz=-3;dz<=4;dz++){
+  if(dx!==-13&&dx!==-7&&dz!==-3&&dz!==4)continue;
+  addB(dx,y,dz,pick(y===8?STONE2:STONE,dx,dz,y));
+}
+for(let dz=-4;dz<=5;dz++){
+  for(let dx=-14;dx<=-6;dx++)addB(dx,9,dz,pick(ROOF,dx,dz,dz));
+  for(let dx=-13;dx<=-7;dx++)addB(dx,10,dz,pick(ROOF2,dx,dz,dz));
+  for(let dx=-12;dx<=-8;dx++)addB(dx,11,dz,pick(ROOF,dx,dz,dz+1));
+  for(let dx=-11;dx<=-9;dx++)addB(dx,12,dz,pick(ROOF2,dx,dz,dz+2));
+}
+addB(-9,13,4,0xa49c8b);addB(-9,14,4,0xa49c8b);          // 烟囱
+
+/* 庭院:喷泉/树篱/路灯/集市 */
+ring(8,1,9,2.5,(dx,dz)=>pick(STONE2,dx,dz,1));          // 喷泉池壁
+disk(8,1,9,2,0x5fb8e8,2);
+addB(8,1,9,0xa49c8b);addB(8,2,9,0xa49c8b);
+addB(8,3,9,0x9fd8f5,0.7,2);
+for(let z=7;z<=13;z++){addB(4,1,z,pick(LEAF,4,z,1));addB(-4,1,z,pick(LEAF,-4,z,1));} // 树篱
+lamp(5,0,5);lamp(-5,0,5);lamp(5,0,-5);lamp(-5,0,-5);
+lamp(3,0,18);lamp(-3,0,18);lamp(3,0,22);lamp(-3,0,22);
+lamp(12,0,10);lamp(-12,0,10);
+for(const st of[[9,-2],[9,4]]){                         // 集市摊位
+  for(const dx of[-2,2])for(const dz of[-1,1])
+    for(let k=1;k<=3;k++)addB(st[0]+dx,k,st[1]+dz,0x6a4a2c);
+  for(let dx=-3;dx<=3;dx++)for(let dz=-2;dz<=2;dz++)
+    addB(st[0]+dx,4,st[1]+dz,((dx+dz)&1)?0xc0392b:0xe8e0d0);
+  addB(st[0]-1,1,st[1],0x8a6a42,0.7);
+  addB(st[0]+1,1,st[1]+1,0x8a6a42,0.7);
+}
+for(let z=16;z<=25;z++)for(let dx=-1;dx<=1;dx++)addB(dx,0,z,0xdcd4c2); // 南门外甬道
+
+/* 城外草坪 */
+tree(20,0,0);tree(-20,0,0);tree(0,0,-22);tree(22,0,-12);
+tree(-22,0,-12);tree(-20,0,12,true);tree(18,0,20);
+for(const b of[[14,-8],[-12,-18],[20,14],[-16,20],[24,4],[-24,4]])
+  for(let i=0;i<3;i++)
+    addB(b[0]+((h2(i,b[0])*3)|0)-1,1,b[1]+((h2(b[0],i)*3)|0)-1,0x84888e,0.7+h2(i,b[1])*0.5);
+flowers(20,0,0,6,10,41);flowers(-20,0,0,6,12,42);flowers(0,0,-22,5,8,43);
+
+/* --- 花园岛(南,瀑布) --- */
+disk(-11,-10,58,2,0x5fb8e8,2);                          // 池(先铺,岛面让位)
+for(let x=-12;x>=-28;x--)addB(x,-10,63,0x5fb8e8,1,2);   // 溪流
+for(let z=61;z<=62;z++){addB(-12,-10,z,0x5fb8e8,1,2);addB(-13,-10,z,0x5fb8e8,1,2);}
+addB(-29,-10,64,0x5fb8e8,1,2);addB(-30,-10,64,0x5fb8e8,1,2); // 崖口
+island(-16,-10,64,14,11);
+tree(-24,-10,58);tree(-10,-10,70);tree(-22,-10,70);tree(-20,-10,56,true);
+flowers(-16,-10,64,12,26,8);
+for(const p of[[-21,60],[-11,68],[-20,68]])lamp(p[0],-10,p[1]);
+for(const dx of[-3,3])for(const dz of[-3,3])            // 凉亭柱
+  for(let k=1;k<=5;k++)addB(-16+dx,-9+k,64+dz,0xd8d0be);
+for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++)      // 亭郎
+  if(Math.max(Math.abs(dx),Math.abs(dz))===3)addB(-16+dx,-4,64+dz,0xb3ab99);
+cone(-16,-3,64,4.4,4,ROOF,ROOF2);
+addB(-16,1,64,0xffd35c,0.8,1);                          // 顶饰
+addB(-16,-6,64,0xffd97a,1,1);                           // 亭内吊灯
+
+/* --- 法师岛(东北) --- */
+island(56,8,-46,12,21);
+tower(56,9,-46,3.5,30,[12,18,24,30],0xaee8ff);
+corbel(56,39,-46,3.5);
+ring(56,40,-46,4.6,(dx,dz)=>pick(STONE2,dx,dz,1));
+cone(56,41,-46,4.4,10,PURPLE[0],PURPLE[1]);
+addB(56,51,-46,0x9fe8ff,1.2,1);                         // 悬浮水晶
+addB(58,52,-46,0xbef2ff,0.6,1);addB(54,50,-44,0xbef2ff,0.6,1);
+addB(56,52,-49,0xbef2ff,0.5,1);
+addB(50,12,-40,0xb088ff,0.5,1);addB(62,14,-50,0xb088ff,0.5,1);
+addB(52,16,-52,0xb088ff,0.5,1);addB(60,10,-38,0xb088ff,0.5,1);
+tree(62,8,-42);
+for(const b of[[51,-40],[61,-51],[50,-51]])addB(b[0],9,b[1],0x84888e,0.9);
+
+/* --- 小浮岛 --- */
+island(-48,20,-36,6,31);tree(-48,20,-36);
+addB(-46,21,-35,0x86d8ff,0.8,1);addB(-50,21,-37,0xaee8ff,0.6,1);
+flowers(-48,20,-36,4,8,33);
+island(44,-22,40,6,41);
+addB(44,-21,40,0x86d8ff,1.2,1);                         // 水晶尖柱
+addB(44,-20,40,0xaee8ff,0.9,1);addB(44,-19,40,0xc8f4ff,0.6,1);
+addB(46,-21,42,0x86d8ff,0.5,1);
+
+/* --- 吊桥 --- */
+bridge(-1,0,26,-13,-10,51);
+bridge(20,0,-17,48,8,-39);
+/* ================= 实例化网格 ================= */
+function buildInst(arr,mat,shadow){
+  if(!arr.length)return null;
+  const im=new THREE.InstancedMesh(box,mat,arr.length);
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),sc=new THREE.Vector3(),c=new THREE.Color();
+  arr.forEach((b,i)=>{
+    const s=b.s||1;p.set(b.x,b.y,b.z);sc.set(s,s,s);
+    m.compose(p,q,sc);im.setMatrixAt(i,m);im.setColorAt(i,c.setHex(b.c));
+  });
+  im.instanceMatrix.needsUpdate=true;
+  if(im.instanceColor)im.instanceColor.needsUpdate=true;
+  im.castShadow=shadow;im.receiveShadow=true;
+  scene.add(im);return im;
+}
+const solidMat=new THREE.MeshLambertMaterial({color:0xffffff});
+const glowMat=new THREE.MeshBasicMaterial({color:0xffffff});
+const waterMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85});
+buildInst(vox,solidMat,true);
+buildInst(gl,glowMat,false);
+buildInst(wa,waterMat,false);
+
+/* ================= 动态元素 ================= */
+/* --- 旗帜 --- */
+const flags=[];
+const flagTex=(()=>{
+  const c=document.createElement('canvas');c.width=64;c.height=40;const g=c.getContext('2d');
+  g.fillStyle='#b3272d';g.fillRect(0,0,64,40);
+  g.strokeStyle='#ffd76a';g.lineWidth=4;g.strokeRect(2,2,60,36);
+  g.fillStyle='#ffd76a';g.beginPath();
+  g.moveTo(32,7);g.lineTo(39,20);g.lineTo(32,33);g.lineTo(25,20);g.closePath();g.fill();
+  return new THREE.CanvasTexture(c);
+})();
+function makeFlag(x,y,z,sc){
+  const g=new THREE.PlaneGeometry(2.2,1.25,8,4);g.translate(1.1,0,0);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:flagTex,side:THREE.DoubleSide}));
+  m.position.set(x,y,z);m.rotation.y=Math.random()*Math.PI*2;
+  m.userData.o=Math.random()*9;m.scale.setScalar(sc||1);
+  scene.add(m);flags.push(m);
+}
+makeFlag(0,17.2,0);
+for(const sx of[-1,1])for(const sz of[-1,1])makeFlag(sx*6.5,21.8,sz*6.5,0.85);
+for(const s of[-1,1])makeFlag(s*2,11.4,7.5,0.7);
+
+/* --- 云朵 --- */
+const clouds=[];
+const cloudMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.93});
+function makeCloud(x,y,z,s){
+  const n=10+((h2(x,z)*8)|0),g=new THREE.Group();
+  const im=new THREE.InstancedMesh(box1,cloudMat,n),m=new THREE.Matrix4(),q=new THREE.Quaternion();
+  for(let i=0;i<n;i++){
+    const ox=(h2(i,x)-0.5)*10*s,oy=(h2(i,z)-0.5)*2.2*s,oz=(h2(x,i)-0.5)*6*s;
+    const ss=(0.55+h2(i*3,x)*0.75)*s;
+    m.compose(new THREE.Vector3(ox,oy,oz),q,new THREE.Vector3(ss,ss*0.72,ss));
+    im.setMatrixAt(i,m);
+  }
+  im.instanceMatrix.needsUpdate=true;im.castShadow=true;
+  g.add(im);g.position.set(x,y,z);
+  g.userData.v=0.3+h2(z,x)*0.55;
+  scene.add(g);clouds.push(g);
+}
+for(let i=0;i<10;i++){
+  const a=h2(i,7)*Math.PI*2,r=38+h2(i,13)*85;
+  makeCloud(Math.cos(a)*r,-9+h2(i,3)*26,Math.sin(a)*r,1+h2(i,5)*1.4);
+}
+
+/* --- 瀑布(花园岛西侧,细颗粒坐标) --- */
+const WF_N=240,wfP=[];
+const wf=new THREE.InstancedMesh(box1,new THREE.MeshBasicMaterial({color:0xcfeaff,transparent:true,opacity:0.75}),WF_N);
+for(let i=0;i<WF_N;i++)wfP.push({
+  x:-30.5+(h2(i,1)-0.5)*2.4,y:-11-h2(i,2)*66,z:64+(h2(i,3)-0.5)*2.4,
+  v:30+h2(i,4)*18,o:h2(i,5)*Math.PI*2});
+scene.add(wf);
+const mists=[];
+for(let i=0;i<6;i++){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xdceef8,transparent:true,opacity:0.3,depthWrite:false}));
+  s.position.set(-15+(h2(i,9)-0.5)*4,-40-h2(i,8)*5,32+(h2(i,7)-0.5)*4);
+  s.scale.setScalar(5+h2(i,6)*5);
+  scene.add(s);mists.push(s);
+}
+
+/* --- 云海 --- */
+const seaClouds=[];
+for(let i=0;i<16;i++){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xf2f6fb,transparent:true,opacity:0.09+h2(i,21)*0.1,depthWrite:false}));
+  const a=h2(i,22)*Math.PI*2,r=25+h2(i,23)*95;
+  s.position.set(Math.cos(a)*r,-42-h2(i,24)*14,Math.sin(a)*r);
+  s.scale.set(70+h2(i,25)*90,36+h2(i,26)*36,1);
+  s.userData.v=0.25+h2(i,27)*0.5;
+  scene.add(s);seaClouds.push(s);
+}
+
+/* --- 魔法光尘 --- */
+const moteGeo=new THREE.BufferGeometry();
+{
+  const p=[];
+  for(let i=0;i<520;i++){
+    const a=Math.random()*Math.PI*2,r=4+Math.random()*36;
+    p.push(Math.cos(a)*r,-8+Math.random()*34,Math.sin(a)*r);
+  }
+  moteGeo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+}
+const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({
+  size:0.9,map:glowTex('rgba(255,240,190,1)','rgba(255,210,120,.4)'),
+  transparent:true,opacity:.7,depthWrite:false,blending:THREE.AdditiveBlending}));
+scene.add(motes);
+
+/* --- 飞鸟 --- */
+const birds=[];
+const birdMat=new THREE.MeshLambertMaterial({color:0x3a3230});
+for(let i=0;i<6;i++){
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.5,0.16,0.22),birdMat));
+  const wg=new THREE.BoxGeometry(0.85,0.05,0.32);wg.translate(0.43,0,0);
+  const wl=new THREE.Mesh(wg,birdMat),wr=new THREE.Mesh(wg,birdMat);
+  wr.rotation.y=Math.PI;
+  g.add(wl);g.add(wr);
+  g.userData={wl,wr,r:13+h2(i,41)*11,h:13+h2(i,42)*8,sp:0.25+h2(i,43)*0.2,ph:h2(i,44)*9};
+  scene.add(g);birds.push(g);
+}
+
+/* --- 漂浮碎石 --- */
+const shards=[];
+const shardMat=new THREE.MeshLambertMaterial({color:0x7a7e86});
+function makeShard(x,y,z){
+  const g=new THREE.Group(),n=2+((h2(x,z)*3)|0);
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(box1,shardMat);
+    m.scale.setScalar(0.35+h2(i,x)*0.6);
+    m.position.set((h2(i,z)-0.5)*1.4,(h2(z,i)-0.5)*1,(h2(x*3,i)-0.5)*1.4);
+    g.add(m);
+  }
+  g.position.set(x,y,z);
+  g.userData={ph:h2(z,x)*9,y};
+  scene.add(g);shards.push(g);
+}
+for(let i=0;i<14;i++){
+  const a=h2(i,51)*Math.PI*2,r=16+h2(i,52)*30;
+  makeShard(Math.cos(a)*r,-11+h2(i,53)*33,Math.sin(a)*r);
+}
+
+/* --- 飘升灯灵 --- */
+const wispTex=glowTex('rgba(255,225,150,1)','rgba(255,190,90,.4)');
+const wisps=[];
+for(let i=0;i<14;i++){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:wispTex,transparent:true,opacity:0.75,
+    depthWrite:false,blending:THREE.AdditiveBlending}));
+  const a=h2(i,61)*Math.PI*2,r=6+h2(i,62)*26;
+  s.position.set(Math.cos(a)*r,-8+h2(i,63)*30,Math.sin(a)*r);
+  s.scale.setScalar(0.7+h2(i,64)*0.9);
+  s.userData={v:0.5+h2(i,65)*0.8,ph:h2(i,66)*9,x:s.position.x,z:s.position.z};
+  scene.add(s);wisps.push(s);
+}
+
+/* --- 兵营烟囱炊烟 --- */
+const smoke=[];
+const smokeTex=glowTex('rgba(230,230,235,.85)','rgba(200,200,210,.35)');
+for(let i=0;i<6;i++){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,opacity:0.32,depthWrite:false}));
+  s.position.set(-4.5,7.5+h2(i,71)*6,2);
+  s.scale.setScalar(0.6+h2(i,72)*0.8);
+  s.userData={o:h2(i,73)*6};
+  scene.add(s);smoke.push(s);
+}
+
+/* --- 关键部位光晕 --- */
+function halo(x,y,z,s,c){
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:c,transparent:true,
+    opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending}));
+  sp.position.set(x,y,z);sp.scale.setScalar(s);scene.add(sp);return sp;
+}
+const halos=[
+  halo(28,25.5,-23,7,0x9fe8ff),
+  halo(22,-9.5,20,4.5,0x86d8ff),
+  halo(4,2,4.5,3,0x9fd8f5),
+  halo(0,4.8,7.5,2.2,0xffd35c),
+  halo(0,16.2,0,2.6,0xffcf7a),
+  halo(-8,-2.6,32,2.2,0xffd97a)
+];
+/* 逆光圣辉 */
+const godray=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xfff2d8,transparent:true,
+  opacity:0.13,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
+godray.position.copy(SUNDIR).multiplyScalar(560);godray.scale.set(420,420,1);scene.add(godray);
+
+/* ================= 昼夜 ================= */
+function setNight(v){
+  nightMode=v;applySky();
+  const f=flags.map(m=>m.material);
+  if(v){
+    sun.intensity=0.1;sun.color.setHex(0x8fa8e8);
+    moon.intensity=0.5;
+    amb.intensity=0.26;amb.color.setHex(0x3e4a78);
+    hemi.intensity=0.18;hemi.color.setHex(0x3a4a80);hemi.groundColor.setHex(0x181625);
+    scene.fog.color.setHex(0x0b1126);scene.fog.near=90;scene.fog.far=400;
+    starMat.opacity=1;moonSpr.material.opacity=1;sunSpr.material.opacity=0.08;
+    godray.material.opacity=0.04;
+    motes.material.opacity=0.9;motes.material.color.setHex(0xaecdff);
+    cloudMat.color.setHex(0x8fa0c8);
+    seaClouds.forEach(s=>s.material.color.setHex(0x9fb0d8));
+    mists.forEach(s=>s.material.color.setHex(0xaec4e0));
+    halos.forEach(h=>h.material.opacity=0.8);
+    wisps.forEach(w=>w.material.opacity=1);
+    smoke.forEach(s=>s.material.opacity=0.16);
+    f.forEach(m=>m.color.setHex(0x8a90b0));
+  }else{
+    sun.intensity=0.95;sun.color.setHex(0xfff1d6);
+    moon.intensity=0;
+    amb.intensity=0.35;amb.color.setHex(0x8fa3c8);
+    hemi.intensity=0.32;hemi.color.setHex(0xcfe2ff);hemi.groundColor.setHex(0x6b5a43);
+    scene.fog.color.setHex(0xd7e4f2);scene.fog.near=140;scene.fog.far=460;
+    starMat.opacity=0;moonSpr.material.opacity=0;sunSpr.material.opacity=1;
+    godray.material.opacity=0.13;
+    motes.material.opacity=0.7;motes.material.color.setHex(0xffe9b0);
+    cloudMat.color.setHex(0xffffff);
+    seaClouds.forEach(s=>s.material.color.setHex(0xf2f6fb));
+    mists.forEach(s=>s.material.color.setHex(0xdceef8));
+    halos.forEach(h=>h.material.opacity=0.55);
+    wisps.forEach(w=>w.material.opacity=0.75);
+    smoke.forEach(s=>s.material.opacity=0.32);
+    f.forEach(m=>m.color.setHex(0xffffff));
+  }
+}
+
+/* ================= 动画循环 ================= */
+const clock=new THREE.Clock();
+const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_p=new THREE.Vector3(),_s=new THREE.Vector3();
+function tick(){
+  requestAnimationFrame(tick);
+  const dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;
+  controls.update();
+
+  flags.forEach(f=>{
+    const p=f.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i);
+      p.setZ(i,Math.sin(t*6+x*2.6+f.userData.o)*0.26*(x/2.2));
+    }
+    p.needsUpdate=true;
+  });
+
+  clouds.forEach(c=>{
+    c.position.x+=c.userData.v*dt;
+    if(c.position.x>115)c.position.x=-115;
+  });
+
+  for(let i=0;i<WF_N;i++){
+    const d=wfP[i];
+    d.y-=d.v*dt;
+    if(d.y<-77){d.y=-11;d.x=-30.5+(h2(i,(t*7)|0)-0.5)*2.4;d.z=64+(h2((t*9)|0,i)-0.5)*2.4;}
+    _p.set(d.x*GS+Math.sin(t*3+d.o)*0.14,d.y*GS,d.z*GS);
+    _s.set(0.2,0.75,0.2);_m.compose(_p,_q,_s);
+    wf.setMatrixAt(i,_m);
+  }
+  wf.instanceMatrix.needsUpdate=true;
+  mists.forEach((s,i)=>{s.material.opacity=0.2+0.14*Math.sin(t*1.3+i*1.7);});
+
+  seaClouds.forEach(s=>{
+    s.position.x+=s.userData.v*dt;
+    if(s.position.x>130)s.position.x=-130;
+  });
+
+  motes.rotation.y+=dt*0.025;
+  motes.position.y=Math.sin(t*0.4)*1.2;
+
+  birds.forEach((b,i)=>{
+    const u=b.userData,a=t*u.sp+u.ph;
+    b.position.set(Math.cos(a)*u.r,u.h+Math.sin(t*1.7+u.ph)*1.8,Math.sin(a)*u.r);
+    b.rotation.y=-a-Math.PI/2;
+    const w=Math.sin(t*9+i*2)*0.55;
+    u.wl.rotation.z=w;u.wr.rotation.z=-w;
+  });
+
+  shards.forEach(s=>{
+    s.position.y=s.userData.y+Math.sin(t*0.5+s.userData.ph)*1.2;
+    s.rotation.y+=dt*0.15;
+  });
+
+  wisps.forEach(w=>{
+    const u=w.userData;
+    w.position.y+=u.v*dt;
+    w.position.x=u.x+Math.sin(t*0.7+u.ph)*1.2;
+    w.position.z=u.z+Math.cos(t*0.6+u.ph)*1.2;
+    if(w.position.y>26)w.position.y=-8;
+  });
+
+  smoke.forEach((s,i)=>{
+    const k=(t*0.35+s.userData.o)%1;
+    s.position.y=7.5+k*7;
+    s.position.x=-4.5+Math.sin(t+k*5)*0.5;
+    s.scale.setScalar(0.6+k*1.6);
+    s.material.opacity=(nightMode?0.16:0.32)*(1-k);
+  });
+
+  halos.forEach((h,i)=>{h.material.opacity=(nightMode?0.8:0.55)+Math.sin(t*2+i)*0.12;});
+
+  renderer.render(scene,camera);
+}
+
+/* ================= UI ================= */
+document.getElementById('bRot').onclick=e=>{
+  controls.autoRotate=!controls.autoRotate;
+  e.target.classList.toggle('on',controls.autoRotate);
+};
+document.getElementById('bNight').onclick=e=>{
+  setNight(!nightMode);
+  e.target.classList.toggle('on',nightMode);
+};
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+tick();
+</script>
+</body>
+</html>

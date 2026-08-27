@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#67b8ea">
+<title>忍者神龟骑秃鹫 · 空中巡逻</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body{
+    font-family:"ZCOOL KuaiLe","Comic Sans MS","PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden;
+  }
+  .stage{
+    position:fixed; inset:0; overflow:hidden;
+    background:linear-gradient(#67b8ea 0%, #a5dcf4 48%, #e2f4fb 78%, #eef8fd 100%);
+  }
+
+  /* ===== 太阳 ===== */
+  .sun{
+    position:absolute; top:7%; right:9%;
+    width:clamp(70px,10vw,120px); height:clamp(70px,10vw,120px);
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #fff8c9, #ffd75e 58%, #ffc93a);
+    box-shadow:0 0 60px 22px rgba(255,215,90,.55);
+    animation:glow 4.5s ease-in-out infinite;
+    z-index:0;
+  }
+  @keyframes glow{
+    0%,100%{ box-shadow:0 0 50px 16px rgba(255,215,90,.45); }
+    50%{ box-shadow:0 0 80px 30px rgba(255,215,90,.65); }
+  }
+
+  /* ===== 云 ===== */
+  .cloud{
+    position:absolute; background:rgba(255,255,255,.92);
+    border-radius:50px; z-index:1;
+    animation:drift linear infinite;
+    will-change:transform;
+  }
+  .cloud::before,.cloud::after{
+    content:""; position:absolute; background:inherit; border-radius:50%;
+  }
+  .c1{ width:150px; height:44px; top:13%; animation-duration:34s; animation-delay:-9s; }
+  .c1::before{ width:72px; height:72px; top:-34px; left:24px; }
+  .c1::after{ width:50px; height:50px; top:-20px; left:84px; }
+  .c2{ width:110px; height:34px; top:27%; animation-duration:48s; animation-delay:-32s; opacity:.8; }
+  .c2::before{ width:54px; height:54px; top:-24px; left:18px; }
+  .c2::after{ width:38px; height:38px; top:-14px; left:58px; }
+  .c3{ width:190px; height:52px; top:6%; animation-duration:26s; animation-delay:-15s; opacity:.95; }
+  .c3::before{ width:92px; height:92px; top:-44px; left:32px; }
+  .c3::after{ width:60px; height:60px; top:-26px; left:112px; }
+  .c4{ width:130px; height:38px; top:38%; animation-duration:56s; animation-delay:-46s; opacity:.7; }
+  .c4::before{ width:56px; height:56px; top:-26px; left:20px; }
+  .c4::after{ width:44px; height:44px; top:-16px; left:66px; }
+  @keyframes drift{
+    from{ transform:translateX(105vw); }
+    to{ transform:translateX(-360px); }
+  }
+
+  /* ===== 城市天际线 ===== */
+  .skyline{ position:absolute; bottom:0; left:0; width:200%; pointer-events:none; }
+  .skyline.far{ height:150px; opacity:.9; animation:scrollX 75s linear infinite; z-index:1; }
+  .skyline.near{ height:175px; animation:scrollX 38s linear infinite; z-index:2; }
+  @keyframes scrollX{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
+  .blinkDot{ animation:blinkDot 1.6s infinite; }
+  @keyframes blinkDot{ 0%,100%{ opacity:1; } 50%{ opacity:.1; } }
+
+  /* ===== 速度线 ===== */
+  .speedlines i{
+    position:absolute; left:100%; width:16vw; height:4px; border-radius:4px;
+    background:linear-gradient(90deg, transparent, rgba(255,255,255,.85), transparent);
+    animation:zoom .9s linear infinite; z-index:3;
+  }
+  .speedlines i:nth-child(1){ top:34%; }
+  .speedlines i:nth-child(2){ top:46%; height:3px; animation-delay:.28s; }
+  .speedlines i:nth-child(3){ top:58%; animation-delay:.55s; }
+  .speedlines i:nth-child(4){ top:68%; height:5px; opacity:.5; animation-delay:.15s; }
+  @keyframes zoom{ from{ transform:translateX(0); } to{ transform:translateX(-130vw); } }
+
+  /* ===== 标题 ===== */
+  .titlebar{ position:absolute; top:4%; left:0; right:0; text-align:center; z-index:6; pointer-events:none; }
+  .titlebar h1{
+    font-size:clamp(30px,6.5vw,64px); color:#fff; letter-spacing:.06em;
+    text-shadow:3px 3px 0 #2f4858, -2px 2px 0 #2f4858, 2px -2px 0 #2f4858, -2px -2px 0 #2f4858, 0 10px 24px rgba(20,50,80,.35);
+    animation:floaty 3.4s ease-in-out infinite;
+  }
+  .titlebar p{
+    margin-top:.45em; color:#2f4858; font-weight:600;
+    font-size:clamp(13px,2vw,18px); letter-spacing:.14em; opacity:.85;
+  }
+  @keyframes floaty{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-8px); } }
+
+  /* ===== 飞行主角 ===== */
+  .flyer-wrap{
+    position:absolute; left:50%; top:46%;
+    width:min(88vw,900px);
+    transform:translate(-50%,-50%);
+    z-index:5;
+  }
+  .flyer-wrap.pop{ animation:pop .55s ease; }
+  @keyframes pop{ 0%,100%{ scale:1; } 40%{ scale:1.07; } }
+  .flyer{
+    display:block; width:100%; height:auto; cursor:pointer;
+    --mask:#d0342c;
+    animation:bob 2.6s ease-in-out infinite;
+  }
+  @keyframes bob{
+    0%,100%{ transform:translateY(10px) rotate(-1.6deg); }
+    50%{ transform:translateY(-14px) rotate(1.8deg); }
+  }
+
+  /* 翅膀扇动 */
+  .wing{ transform-box:view-box; }
+  .wing-near{ transform-origin:345px 252px; animation:flapN .9s ease-in-out infinite; }
+  .wing-far{ transform-origin:345px 252px; animation:flapF .9s ease-in-out infinite; animation-delay:-.12s; }
+  @keyframes flapN{ 0%,100%{ transform:rotate(-14deg); } 50%{ transform:rotate(34deg); } }
+  @keyframes flapF{ 0%,100%{ transform:rotate(-10deg); } 50%{ transform:rotate(28deg); } }
+
+  /* 秃鹫头部起伏 */
+  .v-head{ transform-box:view-box; transform-origin:452px 250px; animation:headBob .9s ease-in-out infinite; }
+  @keyframes headBob{ 0%,100%{ transform:rotate(-2.4deg); } 50%{ transform:rotate(2.6deg); } }
+
+  /* 眼罩飘带 */
+  .tail{ transform-box:view-box; }
+  .tail1{ transform-origin:418px 156px; animation:flutter1 .85s ease-in-out infinite; }
+  .tail2{ transform-origin:419px 165px; animation:flutter2 .85s ease-in-out infinite; animation-delay:-.3s; }
+  @keyframes flutter1{ 0%,100%{ transform:rotate(7deg); } 50%{ transform:rotate(-7deg); } }
+  @keyframes flutter2{ 0%,100%{ transform:rotate(10deg); } 50%{ transform:rotate(-12deg); } }
+
+  /* 眨眼 */
+  .lid{ transform-box:fill-box; transform-origin:center; transform:scaleY(0); animation:blink 4.8s infinite; }
+  @keyframes blink{ 0%,91%,100%{ transform:scaleY(0); } 93%,96%{ transform:scaleY(1); } }
+
+  /* 披萨晃动 */
+  .pizza{ transform-box:fill-box; transform-origin:100% 100%; animation:pizzaWob 2.2s ease-in-out infinite; }
+  @keyframes pizzaWob{ 0%,100%{ transform:rotate(-6deg); } 50%{ transform:rotate(7deg); } }
+
+  /* 神龟头部轻摆 */
+  .t-head{ transform-box:view-box; transform-origin:438px 180px; animation:thead 2.6s ease-in-out infinite; }
+  @keyframes thead{ 0%,100%{ transform:rotate(-2deg); } 50%{ transform:rotate(2.5deg); } }
+
+  /* ===== 对话气泡 ===== */
+  .bubble{
+    position:absolute; top:10%; left:54%;
+    background:#fff; border:3px solid #333; border-radius:16px;
+    padding:8px 14px; font-size:clamp(14px,2.2vw,20px); font-weight:700; color:#333;
+    white-space:nowrap; opacity:0; pointer-events:none;
+    transform:translateY(10px) scale(.7); transform-origin:bottom left;
+    transition:all .22s ease;
+    box-shadow:0 4px 10px rgba(0,0,0,.12);
+  }
+  .bubble::after{
+    content:""; position:absolute; left:22px; bottom:-22px;
+    border:12px solid transparent; border-top-color:#333;
+  }
+  .bubble::before{
+    content:""; position:absolute; left:25px; bottom:-13px; z-index:1;
+    border:9px solid transparent; border-top-color:#fff;
+  }
+  .bubble.show{ opacity:1; transform:translateY(0) scale(1); }
+
+  /* ===== 飘落的羽毛 ===== */
+  .feathers i{
+    position:absolute; width:15px; height:26px; opacity:0;
+    background:linear-gradient(135deg,#6b5648,#8a7364);
+    border-radius:60% 15% 60% 15%;
+    animation:feather 4.5s ease-in infinite;
+    z-index:4;
+  }
+  .feathers i:nth-child(1){ right:30%; top:42%; }
+  .feathers i:nth-child(2){ right:26%; top:36%; animation-delay:1.6s; animation-duration:5.2s; }
+  .feathers i:nth-child(3){ right:33%; top:48%; animation-delay:3s; animation-duration:4s; }
+  @keyframes feather{
+    0%{ transform:translate(0,0) rotate(20deg); opacity:0; }
+    10%{ opacity:.85; }
+    100%{ transform:translate(-300px,150px) rotate(-190deg); opacity:0; }
+  }
+
+  /* ===== 提示 & 暗角 ===== */
+  .hint{
+    position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+    z-index:6; background:rgba(255,255,255,.82); color:#2f4858;
+    padding:8px 18px; border-radius:999px; white-space:nowrap;
+    font-size:clamp(12px,1.8vw,15px); box-shadow:0 4px 14px rgba(30,60,90,.15);
+  }
+  .vignette{
+    position:absolute; inset:0; pointer-events:none; z-index:7;
+    box-shadow:inset 0 0 180px rgba(30,60,90,.22);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .cloud,.skyline,.speedlines i,.feathers i{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="sun"></div>
+
+  <div class="cloud c1"></div>
+  <div class="cloud c2"></div>
+  <div class="cloud c3"></div>
+  <div class="cloud c4"></div>
+
+  <!-- 远景城市 -->
+  <svg class="skyline far" viewBox="0 0 2400 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <g id="fcity">
+        <rect x="0" y="118" width="62" height="82"/>
+        <rect x="70" y="92" width="52" height="108"/>
+        <rect x="130" y="138" width="72" height="62"/>
+        <rect x="212" y="74" width="56" height="126"/>
+        <rect x="278" y="104" width="66" height="96"/>
+        <rect x="354" y="58" width="46" height="142"/>
+        <rect x="408" y="98" width="62" height="102"/>
+        <rect x="478" y="124" width="82" height="76"/>
+        <rect x="568" y="64" width="52" height="136"/>
+        <rect x="628" y="92" width="72" height="108"/>
+        <rect x="708" y="140" width="56" height="60"/>
+        <rect x="772" y="78" width="62" height="122"/>
+        <rect x="842" y="108" width="52" height="92"/>
+        <rect x="902" y="52" width="66" height="148"/>
+        <rect x="976" y="102" width="56" height="98"/>
+        <rect x="1042" y="128" width="72" height="72"/>
+        <rect x="1122" y="84" width="78" height="116"/>
+        <line x1="240" y1="74" x2="240" y2="46" stroke="#a9c3d4" stroke-width="3"/>
+        <line x1="935" y1="52" x2="935" y2="28" stroke="#a9c3d4" stroke-width="3"/>
+      </g>
+    </defs>
+    <use href="#fcity" x="0" fill="#a9c3d4"/>
+    <use href="#fcity" x="1200" fill="#a9c3d4"/>
+    <circle class="blinkDot" cx="935" cy="24" r="4" fill="#ff7b6b"/>
+    <circle class="blinkDot" cx="2135" cy="24" r="4" fill="#ff7b6b"/>
+  </svg>
+
+  <!-- 近景城市 -->
+  <svg class="skyline near" viewBox="0 0 2400 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <pattern id="win" width="20" height="24" patternUnits="userSpaceOnUse">
+        <rect x="3" y="4" width="8" height="10" fill="#ffd97a" opacity=".85"/>
+        <rect x="13" y="14" width="6" height="7" fill="#ffd97a" opacity=".6"/>
+      </pattern>
+      <g id="ncity">
+        <rect x="0" y="146" width="84" height="54"/>
+        <rect x="94" y="104" width="62" height="96"/>
+        <rect x="166" y="152" width="92" height="48"/>
+        <rect x="268" y="86" width="72" height="114"/>
+        <rect x="350" y="124" width="62" height="76"/>
+        <rect x="422" y="64" width="68" height="136"/>
+        <rect x="500" y="116" width="78" height="84"/>
+        <rect x="588" y="90" width="58" height="110"/>
+        <rect x="656" y="148" width="88" height="52"/>
+        <rect x="754" y="100" width="62" height="100"/>
+        <rect x="824" y="134" width="72" height="66"/>
+        <rect x="906" y="74" width="62" height="126"/>
+        <rect x="978" y="120" width="66" height="80"/>
+        <rect x="1054" y="154" width="78" height="46"/>
+        <rect x="1142" y="94" width="58" height="106"/>
+        <line x1="456" y1="64" x2="456" y2="38" stroke="#4b6478" stroke-width="3"/>
+      </g>
+    </defs>
+    <use href="#ncity" x="0" fill="#4b6478"/>
+    <use href="#ncity" x="1200" fill="#4b6478"/>
+    <use href="#ncity" x="0" fill="url(#win)"/>
+    <use href="#ncity" x="1200" fill="url(#win)"/>
+  </svg>
+
+  <div class="speedlines"><i></i><i></i><i></i><i></i></div>
+
+  <header class="titlebar">
+    <h1>🐢 忍者神龟骑秃鹫 🦅</h1>
+    <p>纽约上空 · 空中巡逻中 …… 系稳龟壳，出发！</p>
+  </header>
+
+  <!-- 主角：秃鹫 + 神龟 -->
+  <div class="flyer-wrap" id="flyerWrap">
+    <svg id="flyer" class="flyer" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="忍者神龟骑着秃鹫飞行">
+      <title>忍者神龟骑着秃鹫飞行</title>
+      <defs>
+        <path id="wingShape" d="M345,252 C310,185 225,128 142,114 Q128,112 130,126 L150,140 Q140,147 132,150 L157,163 Q146,171 137,176 L163,190 Q152,198 144,204 C205,232 280,258 345,266 Z"/>
+      </defs>
+      <g transform="translate(55,6)">
+
+        <!-- 远侧翅膀 -->
+        <g class="wing wing-far">
+          <use href="#wingShape" transform="translate(-24,-8) scale(0.97)" fill="#33281f"/>
+          <path d="M316,240 C285,195 230,155 172,130" stroke="#241b15" stroke-width="2.5" fill="none" opacity=".6"/>
+        </g>
+
+        <!-- 尾羽 -->
+        <ellipse cx="245" cy="298" rx="64" ry="10" fill="#33281f" transform="rotate(-18 245 298)"/>
+        <ellipse cx="245" cy="298" rx="66" ry="10" fill="#41332a" transform="rotate(-6 245 298)"/>
+        <ellipse cx="245" cy="298" rx="64" ry="10" fill="#33281f" transform="rotate(7 245 298)"/>
+        <ellipse cx="245" cy="298" rx="58" ry="9"  fill="#2a211b" transform="rotate(18 245 298)"/>
+
+        <!-- 秃鹫身体 -->
+        <ellipse cx="370" cy="285" rx="105" ry="58" fill="#4a3b32"/>
+        <ellipse cx="395" cy="300" rx="72" ry="40" fill="#6b5648" opacity=".85"/>
+        <path d="M320,250 q20,14 12,32 M355,242 q18,16 10,34 M395,240 q14,18 6,36" stroke="#5a4739" stroke-width="3" fill="none" opacity=".7"/>
+
+        <!-- 收起的脚爪 -->
+        <path d="M368,336 C366,348 357,353 348,353" stroke="#eda88e" stroke-width="9" fill="none" stroke-linecap="round"/>
+        <path d="M348,353 l-9,7 M348,353 l-3,9" stroke="#8f8f8f" stroke-width="3.5" stroke-linecap="round"/>
+
+        <!-- 近侧翅膀 -->
+        <g class="wing wing-near">
+          <use href="#wingShape" fill="#4a3b32"/>
+          <path d="M330,246 C295,195 235,150 175,124" stroke="#33281f" stroke-width="2.5" fill="none" opacity=".7"/>
+          <path d="M338,256 C305,215 255,175 195,146" stroke="#33281f" stroke-width="2.5" fill="none" opacity=".5"/>
+        </g>
+
+        <!-- 秃鹫头颈 -->
+        <g class="v-head">
+          <path d="M448,254 C470,240 492,222 508,204" stroke="#eda88e" stroke-width="24" fill="none" stroke-linecap="round"/>
+          <circle cx="452" cy="248" r="26" fill="#2f2621"/>
+          <circle cx="438" cy="230" r="9" fill="#2f2621"/>
+          <circle cx="466" cy="228" r="9" fill="#2f2621"/>
+          <circle cx="518" cy="196" r="30" fill="#eda88e"/>
+          <path d="M540,182 C560,180 568,194 556,208 C551,222 543,228 537,226 C545,214 548,202 536,194 Z" fill="#c9963f"/>
+          <circle cx="547" cy="190" r="2.4" fill="#7c5a26"/>
+          <circle cx="523" cy="188" r="7.5" fill="#fff"/>
+          <circle cx="526" cy="189" r="3.4" fill="#26221f"/>
+        </g>
+
+        <!-- ============ 忍者神龟 ============ -->
+        <g class="turtle">
+          <!-- 远腿 -->
+          <path d="M432,236 C436,252 442,260 450,266" stroke="#4a9640" stroke-width="12" fill="none" stroke-linecap="round"/>
+          <ellipse cx="455" cy="270" rx="11" ry="7" fill="#3d7d36"/>
+
+          <!-- 龟壳 -->
+          <path d="M359,224 A46,42 0 0 1 451,224 Z" fill="#8a5a33"/>
+          <path d="M405,181 L405,224 M378,190 C380,202 380,214 378,224 M432,190 C430,202 430,214 432,224 M366,207 Q405,192 444,207" stroke="#6e4526" stroke-width="3" fill="none" opacity=".85"/>
+          <rect x="352" y="219" width="106" height="15" rx="8" fill="#c8a05a" stroke="#a67c4f" stroke-width="2"/>
+
+          <!-- 身体 & 胸甲 -->
+          <ellipse cx="404" cy="224" rx="30" ry="20" fill="#59b04b"/>
+          <ellipse cx="414" cy="224" rx="19" ry="17" fill="#e8d9a8"/>
+
+          <!-- 背后双刀 -->
+          <circle cx="452" cy="177" r="5" fill="#8a5a33"/>
+          <line x1="452" y1="177" x2="471" y2="141" stroke="#26261f" stroke-width="7" stroke-linecap="round"/>
+          <circle cx="461" cy="181" r="5" fill="#8a5a33"/>
+          <line x1="461" y1="181" x2="482" y2="147" stroke="#26261f" stroke-width="7" stroke-linecap="round"/>
+
+          <!-- 远手 + 披萨 -->
+          <path d="M402,210 C390,194 382,182 373,172" stroke="#4a9640" stroke-width="11" fill="none" stroke-linecap="round"/>
+          <g class="pizza">
+            <path d="M371,170 L336,146 L368,134 Z" fill="#f2c14e"/>
+            <line x1="336" y1="146" x2="368" y2="134" stroke="#d98d3a" stroke-width="8" stroke-linecap="round"/>
+            <circle cx="357" cy="147" r="4.4" fill="#c0392b"/>
+            <circle cx="362" cy="139" r="3.6" fill="#c0392b"/>
+          </g>
+          <circle cx="371" cy="170" r="7.5" fill="#4a9640"/>
+
+          <!-- 近腿 -->
+          <path d="M402,234 C400,252 394,262 386,268" stroke="#59b04b" stroke-width="13" fill="none" stroke-linecap="round"/>
+          <ellipse cx="381" cy="272" rx="12" ry="7" fill="#4a9640"/>
+
+          <!-- 近手 -->
+          <path d="M416,208 C438,199 452,191 464,185" stroke="#59b04b" stroke-width="12" fill="none" stroke-linecap="round"/>
+          <circle cx="467" cy="184" r="8" fill="#59b04b"/>
+
+          <!-- 头部 -->
+          <g class="t-head">
+            <path class="tail tail1" d="M418,154 C398,144 380,148 362,136 C370,150 364,157 352,161 C370,166 390,158 405,165 Z" fill="var(--mask)"/>
+            <path class="tail tail2" d="M419,162 C404,164 391,166 378,176 C388,177 394,182 400,184 C404,176 412,170 420,168 Z" fill="var(--mask)"/>
+            <circle cx="438" cy="162" r="23" fill="#59b04b"/>
+            <path d="M414,153 Q438,142 462,155 L460,169 Q437,158 416,167 Z" fill="var(--mask)"/>
+            <ellipse cx="427" cy="157" rx="6.5" ry="6" fill="#fff"/>
+            <ellipse cx="449" cy="154" rx="6.5" ry="6" fill="#fff"/>
+            <circle cx="429" cy="158" r="3" fill="#26221f"/>
+            <circle cx="451" cy="155" r="3" fill="#26221f"/>
+            <ellipse class="lid" cx="427" cy="157" rx="7" ry="6.6" fill="#59b04b"/>
+            <ellipse class="lid" cx="449" cy="154" rx="7" ry="6.6" fill="#59b04b"/>
+            <path d="M431,176 Q440,181 449,178" stroke="#2e6b2e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <!-- 缰绳 -->
+          <path d="M474,184 Q506,193 534,198" stroke="#8a5a33" stroke-width="3.5" fill="none"/>
+          <circle cx="536" cy="198" r="3.2" fill="#8a5a33"/>
+        </g>
+      </g>
+    </svg>
+    <div class="bubble" id="bubble">呀吼——冲呀！</div>
+  </div>
+
+  <div class="feathers"><i></i><i></i><i></i></div>
+
+  <p class="hint" id="hint">👆 点击忍者神龟切换眼罩 · 当前：拉斐尔（红）</p>
+  <div class="vignette"></div>
+</div>
+
+<script>
+  const flyer  = document.getElementById('flyer');
+  const wrap   = document.getElementById('flyerWrap');
+  const bubble = document.getElementById('bubble');
+  const hint   = document.getElementById('hint');
+
+  const masks = [
+    { name:'拉斐尔（红）',   c:'#d0342c' },
+    { name:'莱昂纳多（蓝）', c:'#2f6fd0' },
+    { name:'多纳泰罗（紫）', c:'#8e44ad' },
+    { name:'米开朗基罗（橙）', c:'#f39c12' }
+  ];
+  const shouts = ['呀吼——冲呀！','披萨时间到！','空中巡逻！','龟壳无敌！','看招·忍者飞踢！','秃鹫哥，加急！'];
+
+  let i = 0, timer = null;
+  flyer.addEventListener('click', () => {
+    i = (i + 1) % masks.length;
+    flyer.style.setProperty('--mask', masks[i].c);
+    bubble.textContent = masks[i].name + '：' + shouts[Math.floor(Math.random() * shouts.length)];
+    bubble.classList.add('show');
+    wrap.classList.remove('pop');
+    void wrap.offsetWidth;          /* 重置动画 */
+    wrap.classList.add('pop');
+    hint.textContent = '👆 点击忍者神龟切换眼罩 · 当前：' + masks[i].name;
+    clearTimeout(timer);
+    timer = setTimeout(() => bubble.classList.remove('show'), 1200);
+  });
+</script>
+</body>
+</html>
